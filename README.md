@@ -103,8 +103,8 @@ Invalid requests return `422` without echoing submitted values; duplicate emails
 
 `authenticate_user()` verifies credentials and returns the same `401` message for an unknown
 email or incorrect password. Unknown emails still undergo password-hash verification.
-The session endpoints below use this internal service. Registration creates only a user until the
-organization bootstrap transaction in F02.5. No tenant endpoints are exposed yet.
+The session endpoints below use this internal service. Registration creates the user, first
+organization, and owner membership in one transaction. No tenant endpoints are exposed yet.
 
 To run PostgreSQL integration tests in PowerShell:
 
@@ -158,8 +158,52 @@ Invoke-WebRequest -Method Post -Uri http://localhost:8001/api/auth/sign-out `
 
 For session integration tests, also set `$env:BYOK_TEST_REDIS_URL = 'redis://localhost:6379/0'`.
 Tests use unique Redis key prefixes and clean up their own keys. CI runs against PostgreSQL
-and Redis. Tenant selection and organization access checks arrive in F02.5–F02.8.
+and Redis. Tenant dependencies and permissions are described below.
 
 Learning exercise: `HttpOnly` stops JavaScript reading the session cookie. Why do mutations
 still need CSRF protection? Because the browser attaches that cookie automatically.
+
+## F02.5–F02.8: organization bootstrap and tenant authorization
+
+Registration accepts an optional `organization_name` (defaults to `My organization`). The user,
+organization, and initial owner membership commit together. Any failure rolls back all three.
+The response retains the existing public-user shape. Organization listing APIs arrive in F02.9.
+
+Tenant API handlers will depend on `Tenant`, which resolves the session user and requires a
+UUID `X-Organization-ID` header. The dependency checks current database membership on every
+request; the header alone never grants access. Missing/malformed headers return `422`, absent
+authentication returns `401`, and unknown organizations/non-members both return `404`.
+Global authentication and health endpoints do not require a tenant header.
+
+`TenantRepository(session, organization_id=...)` requires an explicit organization for reads,
+updates, and deletes. Membership operations filter by both user and organization IDs. A user ID
+from another tenant cannot select or modify that user's membership through the wrong repository.
+User identity lookup is global for authentication; tenant-owned resources must use scoped queries.
+
+`TenantService` supplies the authorization boundary for mutations. Future HTTP handlers must use
+the service and commit the request transaction; repository methods only flush. On failures the
+request session is rolled back/closed. Direct repository access is internal persistence code,
+not an authorization boundary.
+
+| Operation | Viewer | Admin | Owner |
+|---|---|---|---|
+| Read organization and members | Yes | Yes | Yes |
+| Update organization settings | No | Yes | Yes |
+| Remove a viewer | No | Yes | Yes |
+| Change roles or manage admins/owners | No | No | Yes |
+| Delete organization | No | No | Yes |
+
+Owners may promote an existing member to owner, then demote themselves. The last owner cannot
+be removed or demoted (`409`). Explicit organization deletion is still allowed for an owner.
+The service locks the organization row before membership changes and re-reads the actor's role.
+This serializes simultaneous ownership changes and rejects permissions revoked since tenant
+context resolution. Organization deletion cascades memberships only within that organization.
+
+These subtasks provide dependencies, repositories, and services. Public organization and member
+HTTP routes are F02.9–F02.10; the test suite uses temporary routes to exercise tenant resolution.
+No frontend changes are included.
+
+Learning exercise: why is checking the last-owner count alone insufficient? Two transactions
+could both see two owners and each remove one. Locking the same organization row makes those
+decisions happen in order, so the second transaction sees the first transaction's committed change.
 

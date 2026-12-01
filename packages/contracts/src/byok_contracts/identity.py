@@ -20,12 +20,13 @@ class SignInRequest(BaseModel):
 class RegisterRequest(SignInRequest):
     password: SecretStr = Field(min_length=12, max_length=128)
     display_name: str = Field(min_length=1, max_length=100)
+    organization_name: str = Field(default="My organization", min_length=1, max_length=100)
 
-    @field_validator("display_name")
+    @field_validator("display_name", "organization_name")
     @classmethod
     def validate_name(cls, value: str) -> str:
         if not value.strip():
-            raise ValueError("Display name must not be blank")
+            raise ValueError("Name must not be blank")
         return value.strip()
 
 

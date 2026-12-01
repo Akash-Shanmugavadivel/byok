@@ -66,6 +66,12 @@ async def test_registration_and_credentials(database_session: AsyncSession) -> N
 
     user = await authenticate_user(database_session, "LEARNER@example.com", "long-secret-password")
     assert isinstance(user, User)
+    membership = await database_session.scalar(
+        select(Membership).where(Membership.user_id == user.id)
+    )
+    assert membership is not None and membership.role == MembershipRole.OWNER
+    organization = await database_session.get(Organization, membership.organization_id)
+    assert organization is not None and organization.name == "My organization"
     for email in ("learner@example.com", "missing@example.com"):
         with pytest.raises(HTTPException) as error:
             await authenticate_user(database_session, email, "wrong")

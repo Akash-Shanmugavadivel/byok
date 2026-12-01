@@ -3,7 +3,7 @@ from typing import Annotated
 
 from byok_auth.passwords import hash_password, verify_password
 from byok_contracts.identity import RegisterRequest, UserResponse
-from byok_database import User
+from byok_database import Membership, MembershipRole, Organization, User
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -22,7 +22,7 @@ Session = Annotated[AsyncSession, Depends(get_session)]
 
 
 async def authenticate_user(session: AsyncSession, email: str, password: str) -> User:
-    """Verify credentials; session creation will be added in F02.4."""
+    """Verify credentials before issuing a dashboard session."""
     user = await session.scalar(select(User).where(User.email == email.strip().lower()))
     valid = await run_in_threadpool(verify_password, password, user.password_hash if user else None)
     if not valid or user is None:
@@ -38,6 +38,12 @@ async def register(payload: RegisterRequest, session: Session) -> User:
     )
     session.add(user)
     try:
+        organization = Organization(name=payload.organization_name)
+        session.add(organization)
+        await session.flush()
+        session.add(
+            Membership(user_id=user.id, organization_id=organization.id, role=MembershipRole.OWNER)
+        )
         await session.commit()
     except IntegrityError as exc:
         await session.rollback()

@@ -251,7 +251,7 @@ and verify that user's membership. Changing the header alone cannot grant access
 ## F02 backend completion (F02.11–F02.12)
 
 Backend subtasks F02.1–F02.12 are implemented on `feature/f02-user-organization-tenancy`.
-Frontend sign-in, organization selection, settings, and member pages remain pending.
+The minimal frontend below provides sign-in, organization selection, settings, and member controls.
 
 The security suite covers cross-tenant reads/updates/deletes, privilege escalation, stale roles,
 last-owner races, registration rollback, expired/revoked sessions, origin checks, and CSRF.
@@ -280,5 +280,35 @@ PostgreSQL and Redis and runs these tests; its migration job also tests upgrade/
 API schemas are available at http://localhost:8001/docs and http://localhost:8001/openapi.json
 when the control API is running. Use the session cookie, matching organization header, and CSRF
 token as shown above. Organization creation currently happens during registration; invitations
-remain deferred. The frontend can build on these endpoints without adding authentication logic.
+remain deferred.
+
+## Minimal F02 test dashboard
+
+Run PostgreSQL/Redis and apply migrations using the commands above. Start these in two terminals:
+
+```powershell
+uv run --package byok-control-api uvicorn byok_control_api.main:app --reload --port 8001
+pnpm dev:dashboard
+```
+
+Open http://localhost:3000 using `localhost` consistently for the API and frontend. Create an
+account to provision its organization and owner membership, then try saving the organization
+name, refreshing the browser, and signing out. The session is restored through `/api/auth/me`.
+The UI displays API failures, including attempts to demote/remove the last owner.
+
+The dashboard includes organization selection, a member table with role/remove controls,
+role-aware settings, and confirmed organization deletion. It displays up to 100 memberships
+and organizations. Invitations remain deferred, so testing multiple roles requires memberships
+in seeded test data; registering another account gives it a separate organization.
+
+Browser checks verified registration, automatic sign-in, organization rename, refresh/session
+restoration, and sign-out. One local test account/workspace was created for that smoke test.
+
+The API defaults to `http://localhost:8001`. For a different endpoint set
+`NEXT_PUBLIC_CONTROL_API_URL` in `apps/dashboard/.env.local` before starting/building Next.js,
+and configure the corresponding allowed dashboard origin in the backend. For production,
+use HTTPS and the production session settings described above.
+
+Learning point: `credentials: "include"` sends the HttpOnly cookie without JavaScript reading
+it. The CSRF token stays in React memory and is recovered from `/me` after a page refresh.
 

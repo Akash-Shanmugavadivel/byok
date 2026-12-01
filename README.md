@@ -248,3 +248,37 @@ Learning point: the organization list is scoped by **authenticated user**, becau
 has been selected yet. Once selected, resource endpoints scope queries by **organization ID**
 and verify that user's membership. Changing the header alone cannot grant access.
 
+## F02 backend completion (F02.11–F02.12)
+
+Backend subtasks F02.1–F02.12 are implemented on `feature/f02-user-organization-tenancy`.
+Frontend sign-in, organization selection, settings, and member pages remain pending.
+
+The security suite covers cross-tenant reads/updates/deletes, privilege escalation, stale roles,
+last-owner races, registration rollback, expired/revoked sessions, origin checks, and CSRF.
+`test_session_security.py` adds one focused regression test: another session's CSRF token is
+rejected, and a revoked cookie cannot read or mutate resources even with its original CSRF token.
+
+Run the complete backend checks against the local infrastructure:
+
+```powershell
+docker compose up -d postgres redis
+uv sync --all-packages --all-groups --frozen
+uv run alembic -c packages/database/alembic.ini upgrade head
+uv run alembic -c packages/database/alembic.ini check
+$env:BYOK_TEST_POSTGRES_DSN = 'postgresql+asyncpg://byok:byok@localhost:5432/byok'
+$env:BYOK_TEST_REDIS_URL = 'redis://localhost:6379/0'
+uv run ruff format --check .
+uv run ruff check .
+uv run mypy apps packages
+uv run pytest
+```
+
+Both test environment variables are required to exercise the integration suite rather than skip
+its database/session tests. Tests use isolated schemas and Redis prefixes. GitHub Actions supplies
+PostgreSQL and Redis and runs these tests; its migration job also tests upgrade/downgrade/upgrade.
+
+API schemas are available at http://localhost:8001/docs and http://localhost:8001/openapi.json
+when the control API is running. Use the session cookie, matching organization header, and CSRF
+token as shown above. Organization creation currently happens during registration; invitations
+remain deferred. The frontend can build on these endpoints without adding authentication logic.
+

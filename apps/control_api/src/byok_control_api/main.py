@@ -2,16 +2,21 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 
+from byok_auth.sessions import SessionStore
 from byok_config import Settings, get_settings
 from byok_contracts import HealthResponse, HealthStatus
 from byok_database import check_database, create_database_engine
 from byok_telemetry import configure_logging, configure_telemetry
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
+from redis.exceptions import RedisError
 
 from byok_control_api.identity import router as identity_router
+from byok_control_api.session_auth import router as session_router
+from byok_control_api.session_auth import validate_mutation
 
 SERVICE_NAME = "control-api"
 VERSION = "0.1.0"
@@ -44,13 +49,34 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.database_engine = create_database_engine(settings.postgres_dsn.get_secret_value())
         app.state.redis = Redis.from_url(settings.redis_url.get_secret_value())
+        app.state.session_store = SessionStore(app.state.redis, settings.session_ttl_seconds)
         yield
         await app.state.redis.aclose()
         await app.state.database_engine.dispose()
 
     app = FastAPI(title="BYOK Control API", version=VERSION, lifespan=lifespan)
+    app.state.settings = settings
     configure_telemetry(app, SERVICE_NAME, settings.otel_exporter_otlp_endpoint)
     app.include_router(identity_router)
+    app.include_router(session_router)
+
+    @app.middleware("http")
+    async def session_security(request: Request, call_next: Any) -> Response:
+        try:
+            rejection = await validate_mutation(request)
+            if rejection is not None:
+                return rejection
+            return await call_next(request)
+        except RedisError:
+            return JSONResponse(status_code=503, content={"detail": "Session service unavailable"})
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.dashboard_origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
+        allow_headers=["Content-Type", "X-CSRF-Token"],
+    )
 
     @app.exception_handler(RequestValidationError)
     async def validation_error_handler(request: Any, exc: RequestValidationError) -> JSONResponse:

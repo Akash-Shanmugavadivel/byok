@@ -270,12 +270,14 @@ source = { editable = "packages/auth" }
 dependencies = [
     { name = "argon2-cffi" },
     { name = "pydantic" },
+    { name = "redis" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "argon2-cffi", specifier = ">=23.1" },
     { name = "pydantic", specifier = ">=2.10" },
+    { name = "redis", specifier = ">=5.2" },
 ]
 
 [[package]]

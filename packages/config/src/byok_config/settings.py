@@ -25,6 +25,12 @@ class Settings(BaseSettings):
     )
     redis_url: SecretStr = Field(default=SecretStr("redis://localhost:6379/0"))
     otel_exporter_otlp_endpoint: str | None = None
+    session_ttl_seconds: int = Field(default=28800, ge=60, le=604800)
+    dashboard_origins: list[str] = ["http://localhost:3000", "http://localhost:8001"]
+
+    @property
+    def session_cookie_name(self) -> str:
+        return "__Host-byok_session" if self.environment == "production" else "byok_session"
 
 
 @lru_cache

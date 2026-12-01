@@ -3,11 +3,15 @@ from collections.abc import AsyncIterator
 from uuid import uuid4
 
 import pytest
+from byok_auth.sessions import SessionStore
+from byok_config import Settings
 from byok_control_api.identity import authenticate_user, get_session
 from byok_control_api.main import create_app
 from byok_database import Base, Membership, MembershipRole, Organization, User
 from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
+from redis.asyncio import Redis
+from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
@@ -92,3 +96,111 @@ async def test_membership_constraints(database_session: AsyncSession) -> None:
     with pytest.raises(IntegrityError):
         await database_session.commit()
     await database_session.rollback()
+
+
+@pytest.fixture
+async def session_store() -> AsyncIterator[SessionStore]:
+    url = os.environ.get("BYOK_TEST_REDIS_URL")
+    if not url:
+        pytest.skip("Set BYOK_TEST_REDIS_URL to run session integration tests")
+    redis = Redis.from_url(url)
+    prefix = "test:session:" + uuid4().hex + ":"
+    store = SessionStore(redis, ttl_seconds=60, prefix=prefix)
+    try:
+        yield store
+    finally:
+        async for key in redis.scan_iter(match=prefix + "*"):
+            await redis.delete(key)
+        await redis.aclose()
+
+
+async def test_session_store_lifecycle(session_store: SessionStore) -> None:
+    user_id = uuid4()
+    token, data = await session_store.create(user_id)
+    assert token not in session_store.key(token)
+    assert await session_store.load(token) == data
+    assert 0 < await session_store.redis.ttl(session_store.key(token)) <= 60
+    assert await session_store.load("malformed") is None
+    await session_store.revoke(token)
+    assert await session_store.load(token) is None
+    token, _ = await session_store.create(user_id)
+    await session_store.redis.pexpire(session_store.key(token), 0)
+    assert await session_store.load(token) is None
+
+
+@pytest.mark.parametrize("environment", ["development", "production"])
+async def test_session_api(
+    database_session: AsyncSession, session_store: SessionStore, environment: str
+) -> None:
+    settings = Settings(environment=environment)
+    app = create_app(settings=settings)
+    app.state.session_store = session_store
+
+    async def override_session() -> AsyncIterator[AsyncSession]:
+        yield database_session
+
+    app.dependency_overrides[get_session] = override_session
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="https://test") as client:
+        credentials = {"email": "session@example.com", "password": "long-secret-password"}
+        registered = await client.post(
+            "/api/auth/register", json={**credentials, "display_name": "Session user"}
+        )
+        assert registered.status_code == 201
+        assert (await client.get("/api/auth/me")).status_code == 401
+        bad = await client.post("/api/auth/sign-in", json={**credentials, "password": "incorrect"})
+        assert bad.status_code == 401
+        assert not bad.headers.get("set-cookie")
+        for origin in ("https://evil.example", "null"):
+            denied = await client.post(
+                "/api/auth/sign-in", json=credentials, headers={"Origin": origin}
+            )
+            assert denied.status_code == 403
+        signed_in = await client.post("/api/auth/sign-in", json=credentials)
+        assert signed_in.status_code == 200
+        cookie = signed_in.headers["set-cookie"]
+        assert "HttpOnly" in cookie and "SameSite=lax" in cookie
+        assert "Max-Age=28800" in cookie and "Path=/" in cookie
+        assert ("Secure" in cookie) == (environment == "production")
+        assert ("__Host-" in cookie) == (environment == "production")
+        assert "password" not in signed_in.text
+        assert signed_in.headers["cache-control"] == "no-store"
+        csrf = signed_in.json()["csrf_token"]
+        token = client.cookies[settings.session_cookie_name]
+        me = await client.get("/api/auth/me")
+        assert me.json()["user"]["id"] == registered.json()["id"]
+        assert me.json()["csrf_token"] == csrf
+        assert (await client.post("/api/auth/sign-out")).status_code == 403
+        assert (
+            await client.post("/api/auth/sign-out", headers={"X-CSRF-Token": "wrong"})
+        ).status_code == 403
+        rotated = await client.post(
+            "/api/auth/sign-in", json=credentials, headers={"X-CSRF-Token": csrf}
+        )
+        assert rotated.status_code == 200
+        assert await session_store.load(token) is None
+        token = client.cookies[settings.session_cookie_name]
+        signed_out = await client.post(
+            "/api/auth/sign-out", headers={"X-CSRF-Token": rotated.json()["csrf_token"]}
+        )
+        assert signed_out.status_code == 204
+        assert settings.session_cookie_name not in client.cookies
+        assert await session_store.load(token) is None
+        assert (await client.get("/api/auth/me")).status_code == 401
+        # A revoked/expired cookie must not prevent recovery via a fresh sign-in.
+        client.cookies.set(settings.session_cookie_name, token)
+        assert (await client.get("/api/auth/me")).status_code == 401
+        assert (await client.post("/api/auth/sign-in", json=credentials)).status_code == 200
+
+
+async def test_redis_outage_fails_closed() -> None:
+    class UnavailableStore:
+        async def load(self, token: str) -> None:
+            raise RedisConnectionError("private connection details")
+
+    app = create_app()
+    app.state.session_store = UnavailableStore()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        client.cookies.set("byok_session", "a" * 43)
+        response = await client.get("/api/auth/me")
+        assert response.status_code == 503
+        assert "private" not in response.text

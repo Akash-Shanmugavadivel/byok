@@ -103,8 +103,7 @@ Invalid requests return `422` without echoing submitted values; duplicate emails
 
 `authenticate_user()` verifies credentials and returns the same `401` message for an unknown
 email or incorrect password. Unknown emails still undergo password-hash verification.
-It is an internal service at this stage: the sign-in endpoint, session cookies, current-user
-endpoint, and sign-out will arrive with F02.4. Registration creates only a user until the
+The session endpoints below use this internal service. Registration creates only a user until the
 organization bootstrap transaction in F02.5. No tenant endpoints are exposed yet.
 
 To run PostgreSQL integration tests in PowerShell:
@@ -118,4 +117,49 @@ Integration tests create and remove a unique test schema, leaving development ta
 Without this variable, the PostgreSQL tests are skipped. CI supplies it automatically.
 
 Learning exercise: why is `role` stored on `memberships` instead of `users`?
+
+## F02.4: dashboard sessions
+
+| Endpoint | Behavior |
+|---|---|
+| `POST /api/auth/sign-in` | Accepts JSON email/password, sets the session cookie, returns `{user, csrf_token}` |
+| `GET /api/auth/me` | Returns the current user and CSRF token; returns `401` without a valid session |
+| `POST /api/auth/sign-out` | Deletes the Redis session and clears the cookie; returns `204` |
+
+The cookie contains a random 256-bit secret. Redis stores its SHA-256 digest as the lookup key,
+with the user ID and a separate random CSRF token. Session lifetime is fixed (eight hours by
+default), rather than extended by reads. Signing in again replaces the current browser session;
+other devices keep their own sessions. Sign-out immediately invalidates the current session.
+Deleting a user also makes their sessions unusable when `/me` checks the database.
+
+Cookies use `HttpOnly`, `SameSite=Lax`, and `Path=/`. In production they also use `Secure`
+and the `__Host-byok_session` name, which requires HTTPS and forbids a cookie domain.
+Set `BYOK_ENVIRONMENT=production` and `BYOK_DASHBOARD_ORIGINS` to your exact HTTPS dashboard
+and API origins when deployed. The development cookie is named `byok_session`.
+
+The frontend will send `credentials: "include"` on requests and keep the returned `csrf_token`
+in memory. Every POST/PATCH/PUT/DELETE carrying a valid session cookie must also include
+`X-CSRF-Token`. `/me` lets the dashboard recover that token after refresh. Mutation requests
+with an untrusted `Origin` are rejected even before sign-in. CORS permits credentials only
+from configured origins. Requests without `Origin` remain available to command-line clients;
+cookie-authenticated mutations still require CSRF validation. Redis failures return a safe `503`.
+
+PowerShell example after starting the control API and registering a user:
+
+```powershell
+$login = Invoke-RestMethod -Method Post -Uri http://localhost:8001/api/auth/sign-in `
+  -ContentType application/json `
+  -Body '{"email":"learner@example.com","password":"a-long-learning-password"}' `
+  -SessionVariable browserSession
+Invoke-RestMethod http://localhost:8001/api/auth/me -WebSession $browserSession
+Invoke-WebRequest -Method Post -Uri http://localhost:8001/api/auth/sign-out `
+  -WebSession $browserSession -Headers @{ 'X-CSRF-Token' = $login.csrf_token }
+```
+
+For session integration tests, also set `$env:BYOK_TEST_REDIS_URL = 'redis://localhost:6379/0'`.
+Tests use unique Redis key prefixes and clean up their own keys. CI runs against PostgreSQL
+and Redis. Tenant selection and organization access checks arrive in F02.5–F02.8.
+
+Learning exercise: `HttpOnly` stops JavaScript reading the session cookie. Why do mutations
+still need CSRF protection? Because the browser attaches that cookie automatically.
 

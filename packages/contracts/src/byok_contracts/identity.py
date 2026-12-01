@@ -40,6 +40,7 @@ class UserResponse(BaseModel):
 
 class SignInResponse(BaseModel):
     user: UserResponse
+    csrf_token: str
 
 
 class OrganizationResponse(BaseModel):

@@ -104,7 +104,7 @@ Invalid requests return `422` without echoing submitted values; duplicate emails
 `authenticate_user()` verifies credentials and returns the same `401` message for an unknown
 email or incorrect password. Unknown emails still undergo password-hash verification.
 The session endpoints below use this internal service. Registration creates the user, first
-organization, and owner membership in one transaction. No tenant endpoints are exposed yet.
+organization, and owner membership in one transaction.
 
 To run PostgreSQL integration tests in PowerShell:
 
@@ -167,9 +167,10 @@ still need CSRF protection? Because the browser attaches that cookie automatical
 
 Registration accepts an optional `organization_name` (defaults to `My organization`). The user,
 organization, and initial owner membership commit together. Any failure rolls back all three.
-The response retains the existing public-user shape. Organization listing APIs arrive in F02.9.
+The response retains the existing public-user shape. Use the organization listing API below
+to discover the new organization after signing in.
 
-Tenant API handlers will depend on `Tenant`, which resolves the session user and requires a
+Tenant API handlers depend on `Tenant`, which resolves the session user and requires a
 UUID `X-Organization-ID` header. The dependency checks current database membership on every
 request; the header alone never grants access. Missing/malformed headers return `422`, absent
 authentication returns `401`, and unknown organizations/non-members both return `404`.
@@ -180,7 +181,7 @@ updates, and deletes. Membership operations filter by both user and organization
 from another tenant cannot select or modify that user's membership through the wrong repository.
 User identity lookup is global for authentication; tenant-owned resources must use scoped queries.
 
-`TenantService` supplies the authorization boundary for mutations. Future HTTP handlers must use
+`TenantService` supplies the authorization boundary for mutations. HTTP handlers use
 the service and commit the request transaction; repository methods only flush. On failures the
 request session is rolled back/closed. Direct repository access is internal persistence code,
 not an authorization boundary.
@@ -200,10 +201,50 @@ This serializes simultaneous ownership changes and rejects permissions revoked s
 context resolution. Organization deletion cascades memberships only within that organization.
 
 These subtasks provide dependencies, repositories, and services. Public organization and member
-HTTP routes are F02.9–F02.10; the test suite uses temporary routes to exercise tenant resolution.
-No frontend changes are included.
+HTTP routes are listed below. The test suite verifies both dependencies and actual HTTP routes.
 
 Learning exercise: why is checking the last-owner count alone insufficient? Two transactions
 could both see two owners and each remove one. Locking the same organization row makes those
 decisions happen in order, so the second transaction sees the first transaction's committed change.
+
+## F02.9–F02.10: organization and member APIs
+
+All endpoints require the dashboard session cookie. The listing endpoint discovers organizations
+before selection; every other endpoint requires `X-Organization-ID` to match the organization
+UUID in the URL. Mutation endpoints additionally require `X-CSRF-Token`.
+
+| Method | Path | Result |
+|---|---|---|
+| GET | `/api/organizations` | Your organizations and your role in each |
+| GET | `/api/organizations/{organization_id}` | Organization details |
+| PATCH | `/api/organizations/{organization_id}` | Update settings with `{"name":"New name"}` |
+| DELETE | `/api/organizations/{organization_id}` | Owner-only deletion; `204` |
+| GET | `/api/organizations/{organization_id}/members` | Member IDs, emails, display names, and roles |
+| PATCH | `/api/organizations/{organization_id}/members/{user_id}` | Owner changes a role with `{"role":"admin"}` |
+| DELETE | `/api/organizations/{organization_id}/members/{user_id}` | Remove membership; `204` |
+
+Member mutation paths use the **user ID**, not the membership record ID. They operate only on
+existing memberships. Member removal leaves the user account and memberships in other
+organizations intact. Invitations and adding users to organizations remain deferred.
+
+Lists accept `limit` (1–100, default 100) and `offset` (zero or greater), with stable ordering.
+Sensitive read responses include `Cache-Control: no-store`. `404` hides organizations you do
+not belong to; `403` indicates insufficient permissions; `409` protects the last owner.
+
+Using the session from the sign-in example, before signing out:
+
+```powershell
+$organizations = Invoke-RestMethod http://localhost:8001/api/organizations -WebSession $browserSession
+$organizationId = $organizations[0].id
+$tenantHeaders = @{ 'X-Organization-ID' = $organizationId; 'X-CSRF-Token' = $login.csrf_token }
+Invoke-RestMethod "http://localhost:8001/api/organizations/$organizationId/members" `
+  -WebSession $browserSession -Headers $tenantHeaders
+Invoke-RestMethod -Method Patch "http://localhost:8001/api/organizations/$organizationId" `
+  -WebSession $browserSession -Headers $tenantHeaders -ContentType application/json `
+  -Body '{"name":"Learning organization"}'
+```
+
+Learning point: the organization list is scoped by **authenticated user**, because no tenant
+has been selected yet. Once selected, resource endpoints scope queries by **organization ID**
+and verify that user's membership. Changing the header alone cannot grant access.
 

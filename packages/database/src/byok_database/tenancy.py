@@ -3,7 +3,22 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from byok_database.models import Membership, MembershipRole, Organization
+from byok_database.models import Membership, MembershipRole, Organization, User
+
+
+async def organizations_for_user(
+    session: AsyncSession, *, user_id: UUID, limit: int, offset: int
+) -> list[tuple[Organization, MembershipRole]]:
+    """Authenticated organization discovery, before a tenant can be selected."""
+    rows = await session.execute(
+        select(Organization, Membership.role)
+        .join(Membership, Membership.organization_id == Organization.id)
+        .where(Membership.user_id == user_id)
+        .order_by(Organization.name, Organization.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return [(organization, role) for organization, role in rows]
 
 
 class TenantRepository:
@@ -51,6 +66,17 @@ class TenantRepository:
             )
             or 0
         )
+
+    async def member_details(self, *, limit: int, offset: int) -> list[tuple[Membership, User]]:
+        rows = await self.session.execute(
+            select(Membership, User)
+            .join(User, User.id == Membership.user_id)
+            .where(Membership.organization_id == self.organization_id)
+            .order_by(Membership.created_at, Membership.id)
+            .limit(limit)
+            .offset(offset)
+        )
+        return [(membership, user) for membership, user in rows]
 
     async def rename(self, *, name: str) -> Organization | None:
         organization = await self.organization()

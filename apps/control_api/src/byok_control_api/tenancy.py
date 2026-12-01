@@ -38,13 +38,13 @@ class TenantContext:
 async def resolve_tenant(
     user: CurrentUser,
     session: Session,
-    organization_id: Annotated[UUID, Header(alias="X-Organization-ID")],
+    selected_organization_id: Annotated[UUID, Header(alias="X-Organization-ID")],
 ) -> TenantContext:
-    repository = TenantRepository(session, organization_id=organization_id)
+    repository = TenantRepository(session, organization_id=selected_organization_id)
     membership = await repository.membership(user_id=user.id)
     if membership is None:
         raise HTTPException(status_code=404, detail="Organization not found")
-    return TenantContext(organization_id, user.id, membership.role)
+    return TenantContext(selected_organization_id, user.id, membership.role)
 
 
 Tenant = Annotated[TenantContext, Depends(resolve_tenant)]

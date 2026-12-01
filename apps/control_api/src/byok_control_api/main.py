@@ -15,6 +15,7 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from byok_control_api.identity import router as identity_router
+from byok_control_api.organizations import router as organization_router
 from byok_control_api.session_auth import router as session_router
 from byok_control_api.session_auth import validate_mutation
 
@@ -59,6 +60,7 @@ def create_app(
     configure_telemetry(app, SERVICE_NAME, settings.otel_exporter_otlp_endpoint)
     app.include_router(identity_router)
     app.include_router(session_router)
+    app.include_router(organization_router)
 
     @app.middleware("http")
     async def session_security(request: Request, call_next: Any) -> Response:
@@ -75,7 +77,7 @@ def create_app(
         allow_origins=settings.dashboard_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
-        allow_headers=["Content-Type", "X-CSRF-Token"],
+        allow_headers=["Content-Type", "X-CSRF-Token", "X-Organization-ID"],
     )
 
     @app.exception_handler(RequestValidationError)

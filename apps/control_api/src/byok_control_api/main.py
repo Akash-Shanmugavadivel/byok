@@ -7,8 +7,11 @@ from byok_contracts import HealthResponse, HealthStatus
 from byok_database import check_database, create_database_engine
 from byok_telemetry import configure_logging, configure_telemetry
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
+
+from byok_control_api.identity import router as identity_router
 
 SERVICE_NAME = "control-api"
 VERSION = "0.1.0"
@@ -47,6 +50,16 @@ def create_app(
 
     app = FastAPI(title="BYOK Control API", version=VERSION, lifespan=lifespan)
     configure_telemetry(app, SERVICE_NAME, settings.otel_exporter_otlp_endpoint)
+    app.include_router(identity_router)
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error_handler(request: Any, exc: RequestValidationError) -> JSONResponse:
+        # FastAPI normally echoes invalid input. Never return password input to a client/log.
+        errors = [
+            {"loc": error["loc"], "msg": error["msg"], "type": error["type"]}
+            for error in exc.errors()
+        ]
+        return JSONResponse(status_code=422, content={"detail": errors})
 
     @app.get("/health/live", response_model=HealthResponse, tags=["health"])
     async def liveness() -> HealthResponse:

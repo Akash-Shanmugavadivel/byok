@@ -11,6 +11,22 @@ permissions:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: byok
+          POSTGRES_USER: byok
+          POSTGRES_PASSWORD: byok
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U byok -d byok"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      BYOK_TEST_POSTGRES_DSN: postgresql+asyncpg://byok:byok@localhost:5432/byok
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

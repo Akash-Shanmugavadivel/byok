@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 name = "byok-contracts"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = ["pydantic>=2.10"]
+dependencies = ["pydantic[email]>=2.10"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/byok_contracts"]

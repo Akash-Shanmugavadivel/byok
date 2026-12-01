@@ -1,0 +1,314 @@
+# BYOK Unified AI Gateway
+
+A learning-focused, multi-provider AI gateway built with FastAPI and Next.js.
+
+## Prerequisites
+
+- Python 3.12+
+- [uv](https://docs.astral.sh/uv/)
+- Node.js 22+
+- pnpm 11+
+- Docker with Docker Compose
+
+## Start everything with Docker
+
+```bash
+docker compose up --build
+```
+
+Services:
+
+- Gateway: http://localhost:8000/health/live
+- Control API: http://localhost:8001/health/live
+- Dashboard: http://localhost:3000
+- Prometheus: http://localhost:9090
+
+## Run locally during development
+
+Start only PostgreSQL, Redis, and telemetry:
+
+```bash
+docker compose up -d postgres redis otel-collector prometheus
+```
+
+Install dependencies:
+
+```bash
+uv sync --all-packages --all-groups
+pnpm install --frozen-lockfile
+```
+
+Copy `.env.example` to `.env`, then run each process in a separate terminal:
+
+```bash
+uv run --package byok-gateway uvicorn byok_gateway.main:app --reload --port 8000
+uv run --package byok-control-api uvicorn byok_control_api.main:app --reload --port 8001
+pnpm dev:dashboard
+```
+
+## Database migrations
+
+```bash
+uv run alembic -c packages/database/alembic.ini upgrade head
+```
+
+Create a future migration with:
+
+```bash
+uv run alembic -c packages/database/alembic.ini revision --autogenerate -m "describe change"
+```
+
+## Quality checks
+
+```bash
+uv run ruff format --check .
+uv run ruff check .
+uv run mypy apps packages
+uv run pytest
+pnpm lint:dashboard
+pnpm typecheck:dashboard
+pnpm build:dashboard
+docker compose config --quiet
+```
+
+## Why two health endpoints?
+
+- `/health/live` answers: “Is the process running?” It must not depend on PostgreSQL or Redis.
+- `/health/ready` answers: “Can this process serve traffic?” It checks required dependencies and returns `503` if either is unavailable.
+
+This distinction lets an orchestrator restart a dead process without restarting a healthy process merely because a dependency is temporarily unavailable.
+
+## F02.1–F02.3: identity backend
+
+The database now contains `users`, `organizations`, and `memberships`. A membership links
+one user to one organization and assigns `owner`, `admin`, or `viewer`. Foreign keys prevent
+orphan memberships; a unique constraint prevents duplicate membership of the same organization.
+Roles describe the data model here; enforcement comes in F02.8.
+
+Apply the schema with the migration command above, then open
+http://localhost:8001/docs to try `POST /api/auth/register`:
+
+```json
+{
+  "email": "learner@example.com",
+  "display_name": "Learner",
+  "password": "a-long-learning-password"
+}
+```
+
+Registration returns `201` and public user fields. Passwords must contain 12–128 characters.
+Emails are trimmed and lowercased as the application's identity policy. Passwords are stored
+as salted Argon2id hashes, and hashing runs in a worker thread to keep the async server responsive.
+Invalid requests return `422` without echoing submitted values; duplicate emails return `409`.
+
+`authenticate_user()` verifies credentials and returns the same `401` message for an unknown
+email or incorrect password. Unknown emails still undergo password-hash verification.
+The session endpoints below use this internal service. Registration creates the user, first
+organization, and owner membership in one transaction.
+
+To run PostgreSQL integration tests in PowerShell:
+
+```powershell
+$env:BYOK_TEST_POSTGRES_DSN = 'postgresql+asyncpg://byok:byok@localhost:5432/byok'
+uv run pytest
+```
+
+Integration tests create and remove a unique test schema, leaving development tables alone.
+Without this variable, the PostgreSQL tests are skipped. CI supplies it automatically.
+
+Learning exercise: why is `role` stored on `memberships` instead of `users`?
+
+## F02.4: dashboard sessions
+
+| Endpoint | Behavior |
+|---|---|
+| `POST /api/auth/sign-in` | Accepts JSON email/password, sets the session cookie, returns `{user, csrf_token}` |
+| `GET /api/auth/me` | Returns the current user and CSRF token; returns `401` without a valid session |
+| `POST /api/auth/sign-out` | Deletes the Redis session and clears the cookie; returns `204` |
+
+The cookie contains a random 256-bit secret. Redis stores its SHA-256 digest as the lookup key,
+with the user ID and a separate random CSRF token. Session lifetime is fixed (eight hours by
+default), rather than extended by reads. Signing in again replaces the current browser session;
+other devices keep their own sessions. Sign-out immediately invalidates the current session.
+Deleting a user also makes their sessions unusable when `/me` checks the database.
+
+Cookies use `HttpOnly`, `SameSite=Lax`, and `Path=/`. In production they also use `Secure`
+and the `__Host-byok_session` name, which requires HTTPS and forbids a cookie domain.
+Set `BYOK_ENVIRONMENT=production` and `BYOK_DASHBOARD_ORIGINS` to your exact HTTPS dashboard
+and API origins when deployed. The development cookie is named `byok_session`.
+
+The frontend will send `credentials: "include"` on requests and keep the returned `csrf_token`
+in memory. Every POST/PATCH/PUT/DELETE carrying a valid session cookie must also include
+`X-CSRF-Token`. `/me` lets the dashboard recover that token after refresh. Mutation requests
+with an untrusted `Origin` are rejected even before sign-in. CORS permits credentials only
+from configured origins. Requests without `Origin` remain available to command-line clients;
+cookie-authenticated mutations still require CSRF validation. Redis failures return a safe `503`.
+
+PowerShell example after starting the control API and registering a user:
+
+```powershell
+$login = Invoke-RestMethod -Method Post -Uri http://localhost:8001/api/auth/sign-in `
+  -ContentType application/json `
+  -Body '{"email":"learner@example.com","password":"a-long-learning-password"}' `
+  -SessionVariable browserSession
+Invoke-RestMethod http://localhost:8001/api/auth/me -WebSession $browserSession
+Invoke-WebRequest -Method Post -Uri http://localhost:8001/api/auth/sign-out `
+  -WebSession $browserSession -Headers @{ 'X-CSRF-Token' = $login.csrf_token }
+```
+
+For session integration tests, also set `$env:BYOK_TEST_REDIS_URL = 'redis://localhost:6379/0'`.
+Tests use unique Redis key prefixes and clean up their own keys. CI runs against PostgreSQL
+and Redis. Tenant dependencies and permissions are described below.
+
+Learning exercise: `HttpOnly` stops JavaScript reading the session cookie. Why do mutations
+still need CSRF protection? Because the browser attaches that cookie automatically.
+
+## F02.5–F02.8: organization bootstrap and tenant authorization
+
+Registration accepts an optional `organization_name` (defaults to `My organization`). The user,
+organization, and initial owner membership commit together. Any failure rolls back all three.
+The response retains the existing public-user shape. Use the organization listing API below
+to discover the new organization after signing in.
+
+Tenant API handlers depend on `Tenant`, which resolves the session user and requires a
+UUID `X-Organization-ID` header. The dependency checks current database membership on every
+request; the header alone never grants access. Missing/malformed headers return `422`, absent
+authentication returns `401`, and unknown organizations/non-members both return `404`.
+Global authentication and health endpoints do not require a tenant header.
+
+`TenantRepository(session, organization_id=...)` requires an explicit organization for reads,
+updates, and deletes. Membership operations filter by both user and organization IDs. A user ID
+from another tenant cannot select or modify that user's membership through the wrong repository.
+User identity lookup is global for authentication; tenant-owned resources must use scoped queries.
+
+`TenantService` supplies the authorization boundary for mutations. HTTP handlers use
+the service and commit the request transaction; repository methods only flush. On failures the
+request session is rolled back/closed. Direct repository access is internal persistence code,
+not an authorization boundary.
+
+| Operation | Viewer | Admin | Owner |
+|---|---|---|---|
+| Read organization and members | Yes | Yes | Yes |
+| Update organization settings | No | Yes | Yes |
+| Remove a viewer | No | Yes | Yes |
+| Change roles or manage admins/owners | No | No | Yes |
+| Delete organization | No | No | Yes |
+
+Owners may promote an existing member to owner, then demote themselves. The last owner cannot
+be removed or demoted (`409`). Explicit organization deletion is still allowed for an owner.
+The service locks the organization row before membership changes and re-reads the actor's role.
+This serializes simultaneous ownership changes and rejects permissions revoked since tenant
+context resolution. Organization deletion cascades memberships only within that organization.
+
+These subtasks provide dependencies, repositories, and services. Public organization and member
+HTTP routes are listed below. The test suite verifies both dependencies and actual HTTP routes.
+
+Learning exercise: why is checking the last-owner count alone insufficient? Two transactions
+could both see two owners and each remove one. Locking the same organization row makes those
+decisions happen in order, so the second transaction sees the first transaction's committed change.
+
+## F02.9–F02.10: organization and member APIs
+
+All endpoints require the dashboard session cookie. The listing endpoint discovers organizations
+before selection; every other endpoint requires `X-Organization-ID` to match the organization
+UUID in the URL. Mutation endpoints additionally require `X-CSRF-Token`.
+
+| Method | Path | Result |
+|---|---|---|
+| GET | `/api/organizations` | Your organizations and your role in each |
+| GET | `/api/organizations/{organization_id}` | Organization details |
+| PATCH | `/api/organizations/{organization_id}` | Update settings with `{"name":"New name"}` |
+| DELETE | `/api/organizations/{organization_id}` | Owner-only deletion; `204` |
+| GET | `/api/organizations/{organization_id}/members` | Member IDs, emails, display names, and roles |
+| PATCH | `/api/organizations/{organization_id}/members/{user_id}` | Owner changes a role with `{"role":"admin"}` |
+| DELETE | `/api/organizations/{organization_id}/members/{user_id}` | Remove membership; `204` |
+
+Member mutation paths use the **user ID**, not the membership record ID. They operate only on
+existing memberships. Member removal leaves the user account and memberships in other
+organizations intact. Invitations and adding users to organizations remain deferred.
+
+Lists accept `limit` (1–100, default 100) and `offset` (zero or greater), with stable ordering.
+Sensitive read responses include `Cache-Control: no-store`. `404` hides organizations you do
+not belong to; `403` indicates insufficient permissions; `409` protects the last owner.
+
+Using the session from the sign-in example, before signing out:
+
+```powershell
+$organizations = Invoke-RestMethod http://localhost:8001/api/organizations -WebSession $browserSession
+$organizationId = $organizations[0].id
+$tenantHeaders = @{ 'X-Organization-ID' = $organizationId; 'X-CSRF-Token' = $login.csrf_token }
+Invoke-RestMethod "http://localhost:8001/api/organizations/$organizationId/members" `
+  -WebSession $browserSession -Headers $tenantHeaders
+Invoke-RestMethod -Method Patch "http://localhost:8001/api/organizations/$organizationId" `
+  -WebSession $browserSession -Headers $tenantHeaders -ContentType application/json `
+  -Body '{"name":"Learning organization"}'
+```
+
+Learning point: the organization list is scoped by **authenticated user**, because no tenant
+has been selected yet. Once selected, resource endpoints scope queries by **organization ID**
+and verify that user's membership. Changing the header alone cannot grant access.
+
+## F02 backend completion (F02.11–F02.12)
+
+Backend subtasks F02.1–F02.12 are implemented on `feature/f02-user-organization-tenancy`.
+The minimal frontend below provides sign-in, organization selection, settings, and member controls.
+
+The security suite covers cross-tenant reads/updates/deletes, privilege escalation, stale roles,
+last-owner races, registration rollback, expired/revoked sessions, origin checks, and CSRF.
+`test_session_security.py` adds one focused regression test: another session's CSRF token is
+rejected, and a revoked cookie cannot read or mutate resources even with its original CSRF token.
+
+Run the complete backend checks against the local infrastructure:
+
+```powershell
+docker compose up -d postgres redis
+uv sync --all-packages --all-groups --frozen
+uv run alembic -c packages/database/alembic.ini upgrade head
+uv run alembic -c packages/database/alembic.ini check
+$env:BYOK_TEST_POSTGRES_DSN = 'postgresql+asyncpg://byok:byok@localhost:5432/byok'
+$env:BYOK_TEST_REDIS_URL = 'redis://localhost:6379/0'
+uv run ruff format --check .
+uv run ruff check .
+uv run mypy apps packages
+uv run pytest
+```
+
+Both test environment variables are required to exercise the integration suite rather than skip
+its database/session tests. Tests use isolated schemas and Redis prefixes. GitHub Actions supplies
+PostgreSQL and Redis and runs these tests; its migration job also tests upgrade/downgrade/upgrade.
+
+API schemas are available at http://localhost:8001/docs and http://localhost:8001/openapi.json
+when the control API is running. Use the session cookie, matching organization header, and CSRF
+token as shown above. Organization creation currently happens during registration; invitations
+remain deferred.
+
+## Minimal F02 test dashboard
+
+Run PostgreSQL/Redis and apply migrations using the commands above. Start these in two terminals:
+
+```powershell
+uv run --package byok-control-api uvicorn byok_control_api.main:app --reload --port 8001
+pnpm dev:dashboard
+```
+
+Open http://localhost:3000 using `localhost` consistently for the API and frontend. Create an
+account to provision its organization and owner membership, then try saving the organization
+name, refreshing the browser, and signing out. The session is restored through `/api/auth/me`.
+The UI displays API failures, including attempts to demote/remove the last owner.
+
+The dashboard includes organization selection, a member table with role/remove controls,
+role-aware settings, and confirmed organization deletion. It displays up to 100 memberships
+and organizations. Invitations remain deferred, so testing multiple roles requires memberships
+in seeded test data; registering another account gives it a separate organization.
+
+Browser checks verified registration, automatic sign-in, organization rename, refresh/session
+restoration, and sign-out. One local test account/workspace was created for that smoke test.
+
+The API defaults to `http://localhost:8001`. For a different endpoint set
+`NEXT_PUBLIC_CONTROL_API_URL` in `apps/dashboard/.env.local` before starting/building Next.js,
+and configure the corresponding allowed dashboard origin in the backend. For production,
+use HTTPS and the production session settings described above.
+
+Learning point: `credentials: "include"` sends the HttpOnly cookie without JavaScript reading
+it. The CSRF token stays in React memory and is recovered from `/me` after a page refresh.
+

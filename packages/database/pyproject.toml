@@ -1,0 +1,21 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "byok-database"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+  "alembic>=1.14",
+  "asyncpg>=0.30",
+  "byok-config",
+  "sqlalchemy[asyncio]>=2.0.36",
+]
+
+[tool.uv.sources]
+byok-config = { workspace = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/byok_database"]
+

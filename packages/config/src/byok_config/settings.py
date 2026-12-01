@@ -1,0 +1,40 @@
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Validated configuration loaded from BYOK_* environment variables.
+
+    SecretStr prevents connection strings from being printed accidentally in logs or errors.
+    """
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_prefix="BYOK_",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    environment: Literal["development", "test", "production"] = "development"
+    log_level: str = "INFO"
+    postgres_dsn: SecretStr = Field(
+        default=SecretStr("postgresql+asyncpg://byok:byok@localhost:5432/byok")
+    )
+    redis_url: SecretStr = Field(default=SecretStr("redis://localhost:6379/0"))
+    otel_exporter_otlp_endpoint: str | None = None
+    session_ttl_seconds: int = Field(default=28800, ge=60, le=604800)
+    dashboard_origins: list[str] = ["http://localhost:3000", "http://localhost:8001"]
+
+    @property
+    def session_cookie_name(self) -> str:
+        return "__Host-byok_session" if self.environment == "production" else "byok_session"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return one immutable-by-convention settings object per process."""
+
+    return Settings()

@@ -97,6 +97,11 @@ Priority labels:
 
 **Goal:** Create a named gateway and immediately return its stable inference URL.
 
+**Progress:** Backend subtasks F03.1–F03.10 are implemented on
+`feature/f03-gateway-lifecycle`. See [backend handoff](docs/features/F03.md).
+Gateway dashboard controls remain pending; disabled/archived inference rejection belongs to
+the later inference feature, since no inference route is served yet.
+
 ### Backend
 
 - Create, read, update, archive, and list gateways.
@@ -134,6 +139,10 @@ DELETE /api/gateways/:id
 
 **Goal:** Securely authenticate clients calling a particular gateway.
 
+**Progress:** Backend and minimal dashboard implemented on `feature/f04-gateway-api-keys`.
+See [F04 handoff](docs/features/F04.md). Authentication can be checked without a provider call;
+chat inference and model registration remain later features.
+
 ### Backend
 
 - Cryptographically random keys using the format `byok_live_<secret>`.
@@ -169,6 +178,10 @@ DELETE /api/gateways/:id/keys/:keyId
 ## F05 — Provider connection management
 
 **Goal:** Let users connect their own cloud/provider credentials safely.
+
+**Progress:** AWS Bedrock-only slice implemented on `feature/f05-aws-bedrock-connections`,
+based on F09. See [AWS connection handoff](docs/features/F05-AWS.md). Other provider types
+are deferred. Live AWS validation requires operator setup and an explicit manual test.
 
 ### Backend
 
@@ -253,6 +266,10 @@ DELETE /api/gateways/:id/keys/:keyId
 ## F09 — AWS Bedrock provider adapter
 
 **Goal:** Support Bedrock models through a consistent AWS runtime interface.
+
+**Progress:** Adapter implemented on `feature/f09-aws-bedrock-provider`; see
+[AWS adapter handoff](docs/features/F09-AWS.md). SDK/stub tests pass; live AWS model access
+must be tested using your credentials. Public chat inference remains F12.
 
 ### Work
 

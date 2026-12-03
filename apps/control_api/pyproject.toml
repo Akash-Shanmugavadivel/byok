@@ -1,0 +1,32 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "byok-control-api"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+  "byok-bedrock",
+  "byok-auth",
+  "byok-config",
+  "byok-contracts",
+  "byok-database",
+  "byok-telemetry",
+  "fastapi>=0.115",
+  "httpx>=0.28",
+  "redis>=5.2",
+  "uvicorn[standard]>=0.34",
+]
+
+[tool.uv.sources]
+byok-bedrock = { workspace = true }
+byok-auth = { workspace = true }
+byok-config = { workspace = true }
+byok-contracts = { workspace = true }
+byok-database = { workspace = true }
+byok-telemetry = { workspace = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/byok_control_api"]
+

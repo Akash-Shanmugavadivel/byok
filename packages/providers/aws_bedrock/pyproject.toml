@@ -1,0 +1,16 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "byok-bedrock"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["boto3>=1.35", "byok-contracts", "byok-provider-core"]
+
+[tool.uv.sources]
+byok-contracts = { workspace = true }
+byok-provider-core = { workspace = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/byok_bedrock"]

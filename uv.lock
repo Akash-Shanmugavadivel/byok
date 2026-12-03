@@ -429,6 +429,7 @@ dependencies = [
     { name = "byok-auth" },
     { name = "byok-config" },
     { name = "byok-contracts" },
+    { name = "byok-provider-core" },
     { name = "sqlalchemy", extra = ["asyncio"] },
 ]
 
@@ -439,6 +440,7 @@ requires-dist = [
     { name = "byok-auth", editable = "packages/auth" },
     { name = "byok-config", editable = "packages/config" },
     { name = "byok-contracts", editable = "packages/contracts" },
+    { name = "byok-provider-core", editable = "packages/provider_core" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.36" },
 ]
 

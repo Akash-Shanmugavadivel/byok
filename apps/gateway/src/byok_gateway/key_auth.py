@@ -1,12 +1,15 @@
 from collections.abc import AsyncIterator
 from typing import Annotated
+from uuid import UUID
 
 from byok_auth.context import AuthContext
+from byok_contracts.model_catalog import ModelCapabilities, PublicModel, PublicModelList
 from byok_database.key_authentication import (
     InvalidGatewayKey,
     MissingKeyScope,
     authenticate_gateway_key,
 )
+from byok_database.model_repository import public_models
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -54,13 +57,25 @@ async def check_key(
     return await authenticate(session, gateway_slug, credentials, "inference:read")
 
 
-@router.get("/models")
+@router.get("/models", response_model=PublicModelList)
 async def models(
     gateway_slug: str,
     response: Response,
     session: Annotated[AsyncSession, Depends(get_session)],
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-) -> dict[str, object]:
+) -> PublicModelList:
     response.headers["Cache-Control"] = "no-store"
-    await authenticate(session, gateway_slug, credentials, "models:read")
-    return {"object": "list", "data": []}  # Model registry arrives in F11.
+    identity = await authenticate(session, gateway_slug, credentials, "models:read")
+    rows = await public_models(
+        session, organization_id=UUID(identity.organization_id), gateway_slug=gateway_slug
+    )
+    return PublicModelList(
+        data=[
+            PublicModel(
+                id=row.alias,
+                created=int(row.created_at.timestamp()),
+                capabilities=ModelCapabilities.model_validate(row.capabilities),
+            )
+            for row in rows
+        ]
+    )

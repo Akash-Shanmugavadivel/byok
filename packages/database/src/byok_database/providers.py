@@ -10,6 +10,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     LargeBinary,
     String,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -20,6 +21,7 @@ from byok_database.base import Base
 class ProviderConnection(Base):
     __tablename__ = "provider_connections"
     __table_args__ = (
+        UniqueConstraint("id", "gateway_id", "organization_id", name="uq_provider_id_gateway_org"),
         ForeignKeyConstraint(
             ["gateway_id", "organization_id"],
             ["gateways.id", "gateways.organization_id"],

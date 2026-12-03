@@ -12,6 +12,7 @@ dependencies = [
   "asyncpg>=0.30",
   "byok-config",
   "byok-contracts",
+  "byok-provider-core",
   "sqlalchemy[asyncio]>=2.0.36",
 ]
 
@@ -19,6 +20,7 @@ dependencies = [
 byok-auth = { workspace = true }
 byok-config = { workspace = true }
 byok-contracts = { workspace = true }
+byok-provider-core = { workspace = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/byok_database"]

@@ -527,8 +527,8 @@ one-time secret handling, authentication examples, and tests.
 
 The dashboard has a **Gateway API keys** panel under the selected organization. Create/select
 a gateway, issue a key, save the one-time secret, then rotate/revoke using the confirmation controls.
-The gateway service provides `/g/{slug}/v1/auth/check` and a scope-protected empty `/models` list
-for verification. These do not perform paid provider requests or chat inference.
+The gateway service provides `/g/{slug}/v1/auth/check` and a scope-protected `/models` list.
+F11 populates that list with available aliases. These endpoints do not call AWS or perform chat inference.
 
 ## F09: AWS Bedrock adapter
 
@@ -547,4 +547,14 @@ configuration, organization-specific role approvals, and migration `20261203_000
 In the dashboard select a gateway and use **AWS Bedrock connections**. Saving does not call AWS;
 the test button makes a small, billable model request after confirmation. Automated tests use
 stubs/fakes; no live AWS credentials/model access were verified. Other providers remain deferred.
+
+## F11: model catalog and aliases
+
+Register gateway-scoped aliases such as `fast` against a Bedrock connection and model/profile ID.
+The dashboard supports creating, editing, disabling, and deleting aliases with declared capabilities.
+The public `/g/{slug}/v1/models` endpoint exposes enabled aliases on healthy connections, without
+revealing AWS model IDs. See the [F11 learning guide](docs/features/F11.md) for setup, endpoints,
+capability limits, and tests. Apply migration `20261203_0006` with the normal upgrade command.
+
+Alias resolution and capability preflight are ready for F12. Public chat completions remain pending.
 

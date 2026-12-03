@@ -143,7 +143,7 @@ export default function BedrockConnections(props: Props) {
           await refresh();
         })}>{connection.status === "disabled" ? "Enable" : "Disable"}</button>
         <button className="danger-text" disabled={busy || !manage} onClick={() => {
-          if (!window.confirm("Delete " + connection.name + " and its stored AWS credentials? This cannot be undone.")) return;
+          if (!window.confirm("Delete " + connection.name + ", its stored AWS credentials, and all its model aliases? This cannot be undone.")) return;
           quietly(async () => { await request(base + "/" + connection.id, { method: "DELETE" }); await refresh(); });
         }}>Delete</button>
       </div>

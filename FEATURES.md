@@ -308,6 +308,10 @@ must be tested using your credentials. Public chat inference remains F12.
 
 **Goal:** Decouple client-visible model names from provider deployment names.
 
+**Status:** Implemented for AWS Bedrock on `codex/f11-model-catalog-aliases`.
+See the [F11 learning guide](docs/features/F11.md). F09 supplies the current provider adapter;
+other providers remain deferred. Alias resolution is ready for F12's inference endpoint.
+
 ### Backend
 
 - Provider deployment registry.

@@ -8,6 +8,7 @@ from byok_config import Settings, get_settings
 from byok_contracts import HealthResponse, HealthStatus
 from byok_database import check_database, create_database_engine
 from byok_database.gateway_creation import SlugUnavailableError
+from byok_database.model_repository import AliasConflictError
 from byok_telemetry import configure_logging, configure_telemetry
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -21,6 +22,8 @@ from byok_control_api.gateways import router as gateway_router
 from byok_control_api.identity import router as identity_router
 from byok_control_api.key_service import KeyNotFoundError, KeyStateError
 from byok_control_api.keys import router as key_router
+from byok_control_api.model_service import ModelNotFoundError
+from byok_control_api.models import router as model_router
 from byok_control_api.organizations import router as organization_router
 from byok_control_api.provider_service import ProviderNotFoundError, ProviderStateError
 from byok_control_api.providers import router as provider_router
@@ -72,6 +75,19 @@ def create_app(
     app.include_router(gateway_router)
     app.include_router(key_router)
     app.include_router(provider_router)
+    app.include_router(model_router)
+
+    async def model_error_handler(request: Request, exc: Exception) -> JSONResponse:
+        status = 404 if isinstance(exc, ModelNotFoundError) else 409
+        code = "model_not_found" if status == 404 else "model_alias_conflict"
+        return JSONResponse(
+            status_code=status,
+            content={"code": code, "detail": str(exc)},
+            headers={"Cache-Control": "no-store"},
+        )
+
+    for model_exception in (ModelNotFoundError, AliasConflictError):
+        app.add_exception_handler(model_exception, model_error_handler)
 
     async def provider_error_handler(request: Request, exc: Exception) -> JSONResponse:
         if isinstance(exc, ProviderNotFoundError):

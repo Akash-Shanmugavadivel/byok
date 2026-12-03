@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import BedrockConnections from "./bedrock-connections";
+import ModelCatalog from "./model-catalog";
 
 type Gateway = { id: string; name: string; status: string; inference_url: string };
 type Key = { id: string; name: string; prefix: string; scopes: string[]; status: string;
@@ -165,6 +166,7 @@ export default function GatewayKeys({ organizationId, csrfToken, role, onBusyCha
       {!keys.length && <p className="hint">{loaded?.id === id ? "No keys issued." : "Loading keys…"}</p>}
       <p className="hint">Showing up to 100 gateways and keys.</p>
       <BedrockConnections key={id} gatewayId={id} organizationId={organizationId} csrfToken={csrfToken} role={role} gatewayStatus={gateway.status} onBusyChange={(value) => { setBusy(value); onBusyChange(value); }} />
+      <ModelCatalog key={"models-" + id} gatewayId={id} organizationId={organizationId} csrfToken={csrfToken} role={role} gatewayStatus={gateway.status} onBusyChange={(value) => { setBusy(value); onBusyChange(value); }} />
     </>}
     <dialog ref={dialog} className="key-modal" onClose={() => setIssued(null)}>
       {issued && <><h2>Save your API key now</h2><p>This is the only time the full secret is displayed. It cannot be retrieved later.</p>

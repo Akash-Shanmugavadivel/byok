@@ -13,12 +13,17 @@ def make_client(config: BedrockConfig, credentials: BedrockCredentials) -> Any:
         logging.getLogger(logger_name).setLevel(logging.WARNING)
     session = boto3.Session()
     partitions = ("aws", "aws-us-gov", "aws-cn")
+    # Runtime endpoint rules can exist without a legacy runtime region list. Use Bedrock's
+    # regional service metadata as a fallback; an empty runtime list is not evidence of no support.
     partition = next(
         (
             name
             for name in partitions
             if config.region
-            in session.get_available_regions("bedrock-runtime", partition_name=name)
+            in (
+                session.get_available_regions("bedrock-runtime", partition_name=name)
+                or session.get_available_regions("bedrock", partition_name=name)
+            )
         ),
         None,
     )

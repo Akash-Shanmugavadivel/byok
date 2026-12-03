@@ -212,7 +212,7 @@ def test_role_client_uses_regional_endpoints_and_temporary_credentials(
 ) -> None:
     session = Mock()
     session.get_available_regions.side_effect = lambda service, partition_name: (
-        ["us-east-1"] if partition_name == "aws" else []
+        ["us-east-1"] if service == "bedrock" and partition_name == "aws" else []
     )
     sts, runtime = Mock(), Mock()
     sts.assume_role.return_value = {
@@ -236,3 +236,23 @@ def test_role_client_uses_regional_endpoints_and_temporary_credentials(
     assert args["aws_session_token"] == "temp-token"
     assert args["config"].ignore_configured_endpoint_urls and args["config"].proxies == {}
     assert sts.close.call_count == 1
+
+
+@pytest.mark.parametrize("region", ["us-east-1", "ap-south-1", "us-gov-west-1"])
+def test_real_sdk_region_metadata_accepts_bedrock_regions(region: str) -> None:
+    # Real SDK metadata and client construction, with static fake keys: no AWS requests.
+    client = make_client(BedrockConfig(region=region, model_id=CONFIG.model_id), CREDENTIALS)
+    try:
+        assert client.meta.region_name == region
+        assert client.meta.endpoint_url == f"https://bedrock-runtime.{region}.amazonaws.com"
+    finally:
+        client.close()
+
+
+def test_unknown_region_is_rejected_before_client_creation(monkeypatch: pytest.MonkeyPatch) -> None:
+    session = Mock()
+    session.get_available_regions.return_value = []
+    monkeypatch.setattr("byok_bedrock.clients.boto3.Session", lambda: session)
+    with pytest.raises(ProviderError) as error:
+        make_client(BedrockConfig(region="xx-unknown-1", model_id=CONFIG.model_id), CREDENTIALS)
+    assert error.value.code == "configuration" and not session.client.called

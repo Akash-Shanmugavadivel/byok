@@ -1,0 +1,12 @@
+{
+  "name": "byok",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "dev:dashboard": "pnpm --filter @byok/dashboard dev",
+    "build:dashboard": "pnpm --filter @byok/dashboard build",
+    "lint:dashboard": "pnpm --filter @byok/dashboard lint",
+    "typecheck:dashboard": "pnpm --filter @byok/dashboard typecheck"
+  }
+}
+

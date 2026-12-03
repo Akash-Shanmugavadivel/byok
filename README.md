@@ -316,8 +316,8 @@ it. The CSRF token stays in React memory and is recovered from `/me` after a pag
 
 Implemented on `feature/f03-gateway-lifecycle` (based on the completed F02 branch).
 This slice adds the database model, API contracts, and atomic slug-claim helper.
-Gateway HTTP routes, lifecycle permissions, and dashboard controls
-are subsequent F03 subtasks; no gateway inference endpoint is served by this slice.
+Management routes and permissions are implemented in F03.8 below. Dashboard controls and
+gateway inference endpoints remain subsequent work.
 
 Apply migration `20261203_0003` with:
 
@@ -365,8 +365,8 @@ Slug rules:
 
 `create_gateway_with_slug(session, organization_id=..., payload=GatewayCreate(...))` uses
 PostgreSQL `INSERT ... ON CONFLICT` against the global slug constraint, not a preflight lookup.
-It does not commit or perform authorization: the later lifecycle service must validate tenant
-permissions and own the transaction. Slug collisions do not abort the surrounding transaction;
+It does not commit or perform authorization: HTTP dependencies validate tenant permissions,
+and handlers own the transaction. Slug collisions do not abort the surrounding transaction;
 unrelated database errors propagate. This helper only implements creation, not tenant CRUD.
 
 Tests cover schema validation, normalization, reserved names, defaults, database constraints,
@@ -402,7 +402,7 @@ not the Docker service name or internal API address. Compose passes this setting
 the returned public hostname. Changing the gateway name leaves the URL unchanged; changing its
 slug or the configured public origin changes the URL. Keep that origin stable after deployment.
 
-Upcoming gateway routes share `byok_control_api.gateway_responses.gateway_detail()`, which adds
+Gateway routes share `byok_control_api.gateway_responses.gateway_detail()`, which adds
 the required `inference_url` field to `GatewayDetail`. `GatewayList` embeds those same detail
 objects. `GatewayRecord` is the internal ORM-compatible shape without deployment configuration.
 No URL is stored in the database, and this subtask requires no migration.
@@ -415,7 +415,7 @@ clients where it is reachable. Keeping them separate avoids storing environment-
 `GatewayRepository(session, organization_id=...)` implements create, get, list, update, and
 archive. Every resource read/update/archive includes the organization ID in its SQL predicate.
 The request cannot change a gateway's ID or organization through the update contract.
-Membership/role authorization is F03.7; there are no public gateway HTTP routes yet.
+HTTP routes and the prerequisite membership/role authorization are implemented in F03.8 below.
 
 `GatewayService(session, organization_id=...)` exposes these operations for a trusted tenant
 context. The caller owns commit/rollback and must authorize that context before using it.
@@ -450,6 +450,63 @@ uv run pytest apps/control_api/tests/test_gateway_lifecycle.py
 ```
 
 Learning point: the repository decides **which rows** a query can touch; the lifecycle service
-decides **which state changes** are allowed. The upcoming authorization layer decides **who**
+decides **which state changes** are allowed. The authorization layer decides **who**
 may perform those operations.
+
+## F03.8: gateway management APIs (including F03.7 role prerequisites)
+
+All gateway management endpoints require a dashboard session and `X-Organization-ID`.
+POST/PATCH/DELETE also require the session's `X-CSRF-Token`. The gateway ID in the path is
+its immutable UUID, not its slug. No inference requests or gateway API keys are implemented here.
+
+| Method | Path | Allowed roles | Success |
+|---|---|---|---|
+| POST | `/api/gateways` | Admin, owner | `201`, gateway detail with `inference_url` |
+| GET | `/api/gateways` | Viewer, admin, owner | `200`, `{items, limit, offset}` |
+| GET | `/api/gateways/{id}` | Viewer, admin, owner | `200`, gateway detail |
+| PATCH | `/api/gateways/{id}` | Admin, owner | `200`, updated gateway detail |
+| DELETE | `/api/gateways/{id}` | Owner | `204`, archives gateway |
+
+Create returns a `Location` header pointing to the management resource. Successful responses
+use `Cache-Control: no-store`. Lists accept `limit` (1–100), `offset` (non-negative), optional
+`status` (`active`, `disabled`, `archived`), and `include_archived` (default false).
+An explicit status filter takes precedence over `include_archived`.
+
+The routes reuse the lifecycle service and response serializer. Write authorization locks the
+organization row and rechecks current membership/role before touching a gateway, following the
+same lock order as organization membership changes. Handlers serialize validated response data
+and commit on success; failure closes and rolls back the request's database session.
+
+| Failure | HTTP status | Domain error code when applicable |
+|---|---|---|
+| Missing/expired session | 401 | — |
+| Role, CSRF, or origin rejected | 403 | — |
+| Gateway missing or belongs to another tenant | 404 | `gateway_not_found` |
+| Archived gateway updated | 409 | `gateway_archived` |
+| Explicit slug already occupied | 409 | `gateway_slug_unavailable` |
+| Invalid payload, UUID, tenant header, or pagination | 422 | — |
+
+Domain errors return `{code, detail}`. Unknown organizations and non-members are rejected by
+the existing tenant dependency with `404` before gateway access. DELETE is idempotent for
+an already archived gateway in your organization; archived gateway details remain readable.
+
+After signing in and defining `$browserSession` and `$tenantHeaders` as above:
+
+```powershell
+$gateway = Invoke-RestMethod -Method Post http://localhost:8001/api/gateways `
+  -WebSession $browserSession -Headers $tenantHeaders -ContentType application/json `
+  -Body '{"name":"Production support"}'
+$gateway.inference_url
+Invoke-RestMethod http://localhost:8001/api/gateways -WebSession $browserSession -Headers $tenantHeaders
+Invoke-RestMethod -Method Patch "http://localhost:8001/api/gateways/$($gateway.id)" `
+  -WebSession $browserSession -Headers $tenantHeaders -ContentType application/json `
+  -Body '{"name":"Support v2","status":"disabled"}'
+```
+
+Try these routes in `/docs` as well. Browser/API integration tests cover all three roles,
+cross-tenant reads/updates/archive, CSRF, slug conflict rollback, validation, archive filtering,
+stable URLs, and role rechecks. No database migration or frontend changes are needed for this slice.
+
+Learning point: authentication proves the caller's identity, the tenant header selects their
+organization, and role authorization controls the operation. All three are required at the API boundary.
 

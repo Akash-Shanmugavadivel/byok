@@ -6,6 +6,7 @@ from byok_auth.sessions import SessionStore
 from byok_config import Settings, get_settings
 from byok_contracts import HealthResponse, HealthStatus
 from byok_database import check_database, create_database_engine
+from byok_database.gateway_creation import SlugUnavailableError
 from byok_telemetry import configure_logging, configure_telemetry
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -14,6 +15,8 @@ from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
+from byok_control_api.gateway_service import GatewayArchivedError, GatewayNotFoundError
+from byok_control_api.gateways import router as gateway_router
 from byok_control_api.identity import router as identity_router
 from byok_control_api.organizations import router as organization_router
 from byok_control_api.session_auth import router as session_router
@@ -61,6 +64,23 @@ def create_app(
     app.include_router(identity_router)
     app.include_router(session_router)
     app.include_router(organization_router)
+    app.include_router(gateway_router)
+
+    async def gateway_error_handler(request: Request, exc: Exception) -> JSONResponse:
+        if isinstance(exc, GatewayNotFoundError):
+            status, code, detail = 404, "gateway_not_found", "Gateway not found"
+        elif isinstance(exc, GatewayArchivedError):
+            status, code, detail = 409, "gateway_archived", "Archived gateways cannot be modified"
+        else:
+            status, code, detail = 409, "gateway_slug_unavailable", "Gateway slug is unavailable"
+        return JSONResponse(
+            status_code=status,
+            content={"code": code, "detail": detail},
+            headers={"Cache-Control": "no-store"},
+        )
+
+    for exception in (GatewayNotFoundError, GatewayArchivedError, SlugUnavailableError):
+        app.add_exception_handler(exception, gateway_error_handler)
 
     @app.middleware("http")
     async def session_security(request: Request, call_next: Any) -> Response:

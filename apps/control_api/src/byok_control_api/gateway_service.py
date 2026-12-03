@@ -17,7 +17,7 @@ class GatewayArchivedError(ValueError):
 class GatewayService:
     """Gateway lifecycle within a trusted organization context.
 
-    F03.7 adds role authorization; this internal service is not exposed over HTTP yet.
+    HTTP handlers use gateway_access() for role authorization before calling this service.
     Callers commit on success or rollback on failure. Mutations lock the row so archive
     and update cannot race past the archived-state check.
     """

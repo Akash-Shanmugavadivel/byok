@@ -530,3 +530,10 @@ a gateway, issue a key, save the one-time secret, then rotate/revoke using the c
 The gateway service provides `/g/{slug}/v1/auth/check` and a scope-protected empty `/models` list
 for verification. These do not perform paid provider requests or chat inference.
 
+## F09: AWS Bedrock adapter
+
+The AWS-only adapter implements Converse/ConverseStream, tools, usage, guardrail metadata,
+safe errors, and static/default-chain/AssumeRole credentials. See the
+[F09 handoff](docs/features/F09-AWS.md). Tests use SDK stubs and fake streams; real AWS access
+is not exercised automatically. Other providers and public chat inference are deferred.
+

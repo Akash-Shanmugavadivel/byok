@@ -263,6 +263,10 @@ DELETE /api/gateways/:id/keys/:keyId
 
 **Goal:** Support Bedrock models through a consistent AWS runtime interface.
 
+**Progress:** Adapter implemented on `feature/f09-aws-bedrock-provider`; see
+[AWS adapter handoff](docs/features/F09-AWS.md). SDK/stub tests pass; live AWS model access
+must be tested using your credentials. Public chat inference remains F12.
+
 ### Work
 
 - Region, model/inference-profile ID, and credential/role configuration.

@@ -1,7 +1,7 @@
 from collections.abc import AsyncIterator
 from typing import Protocol
 
-from byok_provider_core.types import ChatRequest, ChatResponse
+from byok_provider_core.types import ChatChunk, ChatRequest, ChatResponse
 
 
 class ProviderAdapter(Protocol):
@@ -9,4 +9,4 @@ class ProviderAdapter(Protocol):
 
     async def chat(self, request: ChatRequest) -> ChatResponse: ...
 
-    def chat_stream(self, request: ChatRequest) -> AsyncIterator[str]: ...
+    def chat_stream(self, request: ChatRequest) -> AsyncIterator[ChatChunk]: ...

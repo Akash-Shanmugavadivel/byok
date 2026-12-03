@@ -179,6 +179,10 @@ DELETE /api/gateways/:id/keys/:keyId
 
 **Goal:** Let users connect their own cloud/provider credentials safely.
 
+**Progress:** AWS Bedrock-only slice implemented on `feature/f05-aws-bedrock-connections`,
+based on F09. See [AWS connection handoff](docs/features/F05-AWS.md). Other provider types
+are deferred. Live AWS validation requires operator setup and an explicit manual test.
+
 ### Backend
 
 - Provider connection CRUD for `openai`, `azure_openai`, `anthropic`, `aws_bedrock`, and `google_vertex`.

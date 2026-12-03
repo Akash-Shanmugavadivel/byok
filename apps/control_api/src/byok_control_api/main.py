@@ -2,6 +2,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 
+from byok_auth.encryption import EncryptionUnavailable
 from byok_auth.sessions import SessionStore
 from byok_config import Settings, get_settings
 from byok_contracts import HealthResponse, HealthStatus
@@ -21,6 +22,8 @@ from byok_control_api.identity import router as identity_router
 from byok_control_api.key_service import KeyNotFoundError, KeyStateError
 from byok_control_api.keys import router as key_router
 from byok_control_api.organizations import router as organization_router
+from byok_control_api.provider_service import ProviderNotFoundError, ProviderStateError
+from byok_control_api.providers import router as provider_router
 from byok_control_api.session_auth import router as session_router
 from byok_control_api.session_auth import validate_mutation
 
@@ -68,6 +71,27 @@ def create_app(
     app.include_router(organization_router)
     app.include_router(gateway_router)
     app.include_router(key_router)
+    app.include_router(provider_router)
+
+    async def provider_error_handler(request: Request, exc: Exception) -> JSONResponse:
+        if isinstance(exc, ProviderNotFoundError):
+            status, code, detail = 404, "provider_not_found", "Provider connection not found"
+        elif isinstance(exc, ProviderStateError):
+            status, code, detail = 409, "provider_state", str(exc)
+        else:
+            status, code, detail = (
+                503,
+                "provider_encryption_unavailable",
+                "Provider encryption is not configured or credentials cannot be decrypted",
+            )
+        return JSONResponse(
+            status_code=status,
+            content={"code": code, "detail": detail},
+            headers={"Cache-Control": "no-store"},
+        )
+
+    for provider_exception in (ProviderNotFoundError, ProviderStateError, EncryptionUnavailable):
+        app.add_exception_handler(provider_exception, provider_error_handler)
 
     async def gateway_error_handler(request: Request, exc: Exception) -> JSONResponse:
         if isinstance(exc, KeyNotFoundError):

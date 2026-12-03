@@ -537,3 +537,14 @@ safe errors, and static/default-chain/AssumeRole credentials. See the
 [F09 handoff](docs/features/F09-AWS.md). Tests use SDK stubs and fake streams; real AWS access
 is not exercised automatically. Other providers and public chat inference are deferred.
 
+## F05: AWS Bedrock connections only
+
+AWS connection CRUD, envelope-encrypted credentials, tenant/role boundaries, manual connection
+tests, status tracking, and a minimal dashboard form are implemented. See
+[F05 AWS setup](docs/features/F05-AWS.md) for the required provider encryption key, IAM/model
+configuration, organization-specific role approvals, and migration `20261203_0005`.
+
+In the dashboard select a gateway and use **AWS Bedrock connections**. Saving does not call AWS;
+the test button makes a small, billable model request after confirmation. Automated tests use
+stubs/fakes; no live AWS credentials/model access were verified. Other providers remain deferred.
+

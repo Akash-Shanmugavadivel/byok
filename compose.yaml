@@ -68,6 +68,9 @@ services:
       retries: 10
 
   control-api:
+    env_file:
+      - path: .env
+        required: false
     build:
       context: .
       dockerfile: apps/control_api/Dockerfile

@@ -55,6 +55,12 @@ td { padding: 14px 8px; border-top: 1px solid #e5eaf1; }
 td select { min-width: 105px; }
 .danger-text { color: #b42338; }
 .key-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.bedrock-section { margin-top: 28px; padding-top: 24px; border-top: 1px solid #dfe4ed; }
+.bedrock-section details { margin: 18px 0; }
+.bedrock-section summary { cursor: pointer; font-weight: 600; padding: 10px 0; }
+.provider-card { border: 1px solid #dfe4ed; border-radius: 10px; padding: 18px; margin-top: 18px; }
+.inline-check { display: flex; align-items: center; }
+.inline-check input { width: auto; }
 .scope-options { display: flex; gap: 16px; flex-wrap: wrap; }
 .scope-options label { display: flex; align-items: center; gap: 6px; }
 .scope-options input { width: auto; }

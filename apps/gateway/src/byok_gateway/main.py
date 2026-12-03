@@ -7,9 +7,19 @@ from byok_contracts import HealthResponse, HealthStatus
 from byok_database import check_database, create_database_engine
 from byok_telemetry import configure_logging, configure_telemetry
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
+from starlette.exceptions import HTTPException
 
+from byok_gateway.completions import router as completion_router
+from byok_gateway.http_boundary import (
+    GatewayError,
+    GatewayHTTPMiddleware,
+    gateway_error_handler,
+    http_error_handler,
+    validation_error_handler,
+)
 from byok_gateway.key_auth import router as key_router
 
 SERVICE_NAME = "gateway"
@@ -48,8 +58,14 @@ def create_app(
         await app.state.database_engine.dispose()
 
     app = FastAPI(title="BYOK Gateway", version=VERSION, lifespan=lifespan)
+    app.state.settings = settings
+    app.add_middleware(GatewayHTTPMiddleware, max_body_bytes=settings.inference_max_body_bytes)
+    app.add_exception_handler(GatewayError, gateway_error_handler)
+    app.add_exception_handler(RequestValidationError, validation_error_handler)
+    app.add_exception_handler(HTTPException, http_error_handler)
     configure_telemetry(app, SERVICE_NAME, settings.otel_exporter_otlp_endpoint)
     app.include_router(key_router)
+    app.include_router(completion_router)
 
     @app.get("/health/live", response_model=HealthResponse, tags=["health"])
     async def liveness() -> HealthResponse:

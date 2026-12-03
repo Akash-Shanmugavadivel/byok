@@ -1,3 +1,5 @@
+import asyncio
+import threading
 from collections.abc import Iterator
 from typing import Any
 from unittest.mock import Mock
@@ -15,6 +17,28 @@ from byok_provider_core.types import ChatRequest, Message, ToolCall, ToolDefinit
 
 CONFIG = BedrockConfig(model_id="amazon.nova-lite-v1:0")
 CREDENTIALS = BedrockCredentials(mode="static", access_key_id="A" * 20, secret_access_key="s" * 40)
+
+
+async def test_cancellation_during_client_creation_closes_late_client() -> None:
+    started, release, closed = threading.Event(), threading.Event(), threading.Event()
+    client = Mock()
+    client.close.side_effect = closed.set
+
+    def delayed_factory() -> Mock:
+        started.set()
+        release.wait(2)
+        return client
+
+    task = asyncio.create_task(BedrockAdapter(CONFIG, CREDENTIALS, delayed_factory).chat(request()))
+    try:
+        assert await asyncio.to_thread(started.wait, 1)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    finally:
+        release.set()
+    assert await asyncio.to_thread(closed.wait, 1)
+    assert client.close.call_count == 1 and not client.converse.called
 
 
 def request() -> ChatRequest:

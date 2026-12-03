@@ -48,6 +48,9 @@ services:
     restart: "no"
 
   gateway:
+    env_file:
+      - path: .env
+        required: false
     build:
       context: .
       dockerfile: apps/gateway/Dockerfile

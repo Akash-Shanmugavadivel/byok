@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     otel_exporter_otlp_endpoint: str | None = None
     session_ttl_seconds: int = Field(default=28800, ge=60, le=604800)
     provider_master_key: SecretStr | None = None
+    inference_max_body_bytes: int = Field(default=1048576, ge=1024, le=16777216)
     bedrock_default_chain_organizations: list[str] = []
     bedrock_role_arns_by_organization: dict[str, list[str]] = {}
     dashboard_origins: list[str] = ["http://localhost:3000", "http://localhost:8001"]

@@ -535,7 +535,7 @@ F11 populates that list with available aliases. These endpoints do not call AWS 
 The AWS-only adapter implements Converse/ConverseStream, tools, usage, guardrail metadata,
 safe errors, and static/default-chain/AssumeRole credentials. See the
 [F09 handoff](docs/features/F09-AWS.md). Tests use SDK stubs and fake streams; real AWS access
-is not exercised automatically. Other providers and public chat inference are deferred.
+is not exercised automatically. Other providers remain deferred; F12 adds public chat inference.
 
 ## F05: AWS Bedrock connections only
 
@@ -556,5 +556,28 @@ The public `/g/{slug}/v1/models` endpoint exposes enabled aliases on healthy con
 revealing AWS model IDs. See the [F11 learning guide](docs/features/F11.md) for setup, endpoints,
 capability limits, and tests. Apply migration `20261203_0006` with the normal upgrade command.
 
-Alias resolution and capability preflight are ready for F12. Public chat completions remain pending.
+Alias resolution and capability preflight are connected to the F12 chat completions endpoint.
+
+## F12: OpenAI-compatible chat completions
+
+`POST /g/{slug}/v1/chat/completions` accepts non-streaming text and function-tool requests
+using a gateway key with `inference:read`. Configure the same provider master key and operator
+approvals on the gateway and control API. Docker Compose loads `.env` for both services.
+
+```python
+import os
+from openai import OpenAI
+
+client = OpenAI(base_url=os.environ["INFERENCE_URL"], api_key=os.environ["GATEWAY_KEY"])
+result = client.chat.completions.create(
+    model="fast",
+    messages=[{"role": "user", "content": "Explain API gateways briefly."}],
+    max_completion_tokens=128,
+)
+print(result.choices[0].message.content)
+```
+
+Use the inference URL returned by gateway creation (ending in `/g/<slug>/v1`) and an available
+F11 alias. This call uses AWS and can incur charges. See the [F12 learning guide](docs/features/F12.md)
+for supported options, errors, deadlines, payload limits, and cancellation behavior. Streaming is F13.
 

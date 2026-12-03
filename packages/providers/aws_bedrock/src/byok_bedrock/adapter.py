@@ -25,6 +25,24 @@ async def close_resource(resource: Any) -> None:
             await asyncio.to_thread(resource.close)
 
 
+async def acquire_client(factory: Callable[[], Any]) -> Any:
+    pending = asyncio.create_task(asyncio.to_thread(factory))
+    try:
+        return await asyncio.shield(pending)
+    except asyncio.CancelledError:
+        # A worker thread cannot be killed. Close a client created after cancellation as well.
+        def close_late(task: asyncio.Task[Any]) -> None:
+            if not task.cancelled():
+                try:
+                    client = task.result()
+                except Exception:
+                    return
+                asyncio.create_task(close_resource(client))
+
+        pending.add_done_callback(close_late)
+        raise
+
+
 def classify_error(error: Exception | str) -> ProviderError:
     if isinstance(error, ProviderError):
         return error
@@ -177,7 +195,7 @@ class BedrockAdapter:
         client = None
         try:
             args = bedrock_request(request, self.config)
-            client = await asyncio.to_thread(self.client_factory)
+            client = await acquire_client(self.client_factory)
             response = await asyncio.to_thread(client.converse, **args)
             blocks = response["output"]["message"]["content"]
             reason = response.get("stopReason")

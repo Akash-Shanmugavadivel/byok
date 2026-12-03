@@ -336,6 +336,11 @@ other providers remain deferred. Alias resolution is ready for F12's inference e
 
 **Goal:** Allow standard OpenAI clients to call the gateway.
 
+**Status:** Implemented for AWS Bedrock on `codex/f12-chat-completions`.
+See the [F12 learning guide](docs/features/F12.md). Text and function tools work through the
+official OpenAI SDK; vision/JSON mode are explicitly rejected by the current adapter's capabilities.
+Streaming remains F13.
+
 ### Backend
 
 - `POST /g/:gatewaySlug/v1/chat/completions`.

@@ -503,10 +503,18 @@ Invoke-RestMethod -Method Patch "http://localhost:8001/api/gateways/$($gateway.i
   -Body '{"name":"Support v2","status":"disabled"}'
 ```
 
-Try these routes in `/docs` as well. Browser/API integration tests cover all three roles,
+Inspect route schemas in `/docs`; use the PowerShell examples to send the CSRF header enforced
+by middleware for mutations. API integration tests cover all three roles,
 cross-tenant reads/updates/archive, CSRF, slug conflict rollback, validation, archive filtering,
 stable URLs, and role rechecks. No database migration or frontend changes are needed for this slice.
 
 Learning point: authentication proves the caller's identity, the tenant header selects their
 organization, and role authorization controls the operation. All three are required at the API boundary.
+
+## F03.9–F03.10: verification and backend handoff
+
+F03 backend subtasks are complete. The [F03 handoff](docs/features/F03.md) records the validation
+commands, test coverage, API behavior, and remaining dashboard/inference work. The final
+regression file checks archived global slug reservations, removed-member sessions, and bounded
+slug retry exhaustion. No frontend changes or additional migrations are required for this step.
 

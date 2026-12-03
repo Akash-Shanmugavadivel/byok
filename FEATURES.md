@@ -97,6 +97,11 @@ Priority labels:
 
 **Goal:** Create a named gateway and immediately return its stable inference URL.
 
+**Progress:** Backend subtasks F03.1–F03.10 are implemented on
+`feature/f03-gateway-lifecycle`. See [backend handoff](docs/features/F03.md).
+Gateway dashboard controls remain pending; disabled/archived inference rejection belongs to
+the later inference feature, since no inference route is served yet.
+
 ### Backend
 
 - Create, read, update, archive, and list gateways.

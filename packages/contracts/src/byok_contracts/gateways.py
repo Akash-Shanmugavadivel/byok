@@ -7,6 +7,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    HttpUrl,
     StrictInt,
     StringConstraints,
     model_validator,
@@ -64,7 +65,7 @@ class GatewayUpdate(StrictContract):
         return self
 
 
-class GatewayDetail(StrictContract):
+class GatewayRecord(StrictContract):
     id: UUID
     organization_id: UUID
     name: str
@@ -76,6 +77,10 @@ class GatewayDetail(StrictContract):
     privacy: PrivacySettings
     created_at: datetime
     updated_at: datetime
+
+
+class GatewayDetail(GatewayRecord):
+    inference_url: HttpUrl
 
 
 class GatewayList(StrictContract):

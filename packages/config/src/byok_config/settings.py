@@ -1,7 +1,8 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from byok_contracts.gateway_urls import GatewayOrigin
+from pydantic import AnyHttpUrl, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,6 +20,7 @@ class Settings(BaseSettings):
     )
 
     environment: Literal["development", "test", "production"] = "development"
+    public_gateway_base_url: GatewayOrigin = Field(default=AnyHttpUrl("http://localhost:8000"))
     log_level: str = "INFO"
     postgres_dsn: SecretStr = Field(
         default=SecretStr("postgresql+asyncpg://byok:byok@localhost:5432/byok")

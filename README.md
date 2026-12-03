@@ -316,7 +316,7 @@ it. The CSRF token stays in React memory and is recovered from `/me` after a pag
 
 Implemented on `feature/f03-gateway-lifecycle` (based on the completed F02 branch).
 This slice adds the database model, API contracts, and atomic slug-claim helper.
-Gateway HTTP routes, inference URL construction, lifecycle permissions, and dashboard controls
+Gateway HTTP routes, lifecycle permissions, and dashboard controls
 are subsequent F03 subtasks; no gateway inference endpoint is served by this slice.
 
 Apply migration `20261203_0003` with:
@@ -351,7 +351,7 @@ Unknown fields, explicit null updates, empty patches, and attempts to change ide
 are rejected. Nested settings provided in an update replace that settings object (omitted
 nested fields take their documented defaults). Omitted top-level fields remain unchanged.
 An explicit `slug` field represents a deliberate URL change; a name-only patch omits it.
-The detail contract gains its inference URL in F03.4.
+The detail contract includes its configured inference URL through F03.4 below.
 
 Slug rules:
 
@@ -376,4 +376,37 @@ test connection environment variables set.
 
 Learning point: a uniqueness lookup can succeed in two concurrent requests. A database unique
 constraint decides who actually owns the slug; the losing request safely chooses another.
+
+## F03.4: stable inference URL builder
+
+Set `BYOK_PUBLIC_GATEWAY_BASE_URL` to the public gateway origin:
+
+```text
+# Local development (default)
+BYOK_PUBLIC_GATEWAY_BASE_URL=http://localhost:8000
+# Deployed gateway, including an optional port
+BYOK_PUBLIC_GATEWAY_BASE_URL=https://api.example.com
+```
+
+The resulting URL is `https://api.example.com/g/production-support/v1`. This is a client base
+URL; the later inference feature will implement requests beneath it. Generating the URL does
+not provision DNS, TLS, hosting, or a working inference route.
+
+The origin is validated when settings load. A trailing slash is normalized. Only HTTPS public
+origins are accepted; HTTP is allowed for `localhost`, `127.0.0.1`, and IPv6 loopback. Credentials,
+URL path prefixes, query strings, and fragments are rejected. Configure the public origin,
+not the Docker service name or internal API address. Compose passes this setting to the backend.
+
+`build_inference_url(settings.public_gateway_base_url, slug)` validates the slug and appends
+`/g/{slug}/v1`. It does not use a request's Host or forwarded headers, so clients cannot influence
+the returned public hostname. Changing the gateway name leaves the URL unchanged; changing its
+slug or the configured public origin changes the URL. Keep that origin stable after deployment.
+
+Upcoming gateway routes share `byok_control_api.gateway_responses.gateway_detail()`, which adds
+the required `inference_url` field to `GatewayDetail`. `GatewayList` embeds those same detail
+objects. `GatewayRecord` is the internal ORM-compatible shape without deployment configuration.
+No URL is stored in the database, and this subtask requires no migration.
+
+Learning point: database data identifies the gateway, while deployment configuration tells
+clients where it is reachable. Keeping them separate avoids storing environment-specific URLs.
 

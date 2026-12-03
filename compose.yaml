@@ -36,6 +36,7 @@ services:
       dockerfile: apps/control_api/Dockerfile
     environment: &backend-environment
       BYOK_ENVIRONMENT: development
+      BYOK_PUBLIC_GATEWAY_BASE_URL: ${BYOK_PUBLIC_GATEWAY_BASE_URL:-http://localhost:8000}
       BYOK_POSTGRES_DSN: postgresql+asyncpg://byok:byok@postgres:5432/byok
       BYOK_REDIS_URL: redis://redis:6379/0
       BYOK_OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces

@@ -5,7 +5,9 @@ from uuid import uuid4
 import pytest
 from alembic import command
 from alembic.config import Config
-from byok_contracts.gateways import GatewayCreate, GatewayDetail
+from byok_config import Settings
+from byok_contracts.gateways import GatewayCreate, GatewayList
+from byok_control_api.gateway_responses import gateway_detail
 from byok_database import Base, Gateway, GatewayStatus, Organization
 from byok_database.gateway_creation import SlugUnavailableError, create_gateway_with_slug
 from sqlalchemy import inspect, select, text
@@ -33,7 +35,9 @@ async def test_gateway_defaults_and_global_slug_ownership(database_session: Asyn
     )
     assert first.slug == "production-support"
     assert second.slug.startswith("production-support-") and second.slug != first.slug
-    detail = GatewayDetail.model_validate(first)
+    settings = Settings(public_gateway_base_url="http://localhost:8000")
+    detail = gateway_detail(first, settings)
+    assert str(detail.inference_url) == "http://localhost:8000/g/production-support/v1"
     assert detail.status == "active" and detail.timeout_ms == 30000
     assert detail.privacy.log_content is False and detail.created_at is not None
     identifier, slug = first.id, first.slug
@@ -41,6 +45,11 @@ async def test_gateway_defaults_and_global_slug_ownership(database_session: Asyn
     first.status = GatewayStatus.ARCHIVED
     await database_session.flush()
     assert first.id == identifier and first.slug == slug
+    await database_session.refresh(first)
+    renamed = gateway_detail(first, settings)
+    assert renamed.inference_url == detail.inference_url
+    page = GatewayList(items=[renamed], limit=100, offset=0).model_dump(mode="json")
+    assert page["items"][0]["inference_url"] == str(detail.inference_url)
     # Archiving retains the unique URL reservation across organizations.
     with pytest.raises(SlugUnavailableError):
         await create_gateway_with_slug(

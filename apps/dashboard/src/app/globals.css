@@ -54,6 +54,14 @@ td { padding: 14px 8px; border-top: 1px solid #e5eaf1; }
 .member-email { display: block; font-size: .8rem; margin-top: 4px; }
 td select { min-width: 105px; }
 .danger-text { color: #b42338; }
+.key-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.scope-options { display: flex; gap: 16px; flex-wrap: wrap; }
+.scope-options label { display: flex; align-items: center; gap: 6px; }
+.scope-options input { width: auto; }
+.key-modal { margin: auto; max-width: 560px; width: calc(100% - 32px); padding: 28px; border: 1px solid #c7cfdb; border-radius: 14px; }
+.key-modal::backdrop { background: #10182c99; }
+.key-modal textarea { width: 100%; padding: 10px; border: 1px solid #c7cfdb; border-radius: 8px; font: 14px monospace; overflow-wrap: anywhere; }
+.key-modal .primary { margin-top: 20px; }
 .danger-zone { border-color: #f0ccd3; }
 .message { padding: 14px 18px; border-radius: 10px; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .message button { border: 0; background: transparent; padding: 0 6px; font-size: 1.4rem; }

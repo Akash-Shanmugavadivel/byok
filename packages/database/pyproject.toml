@@ -7,6 +7,7 @@ name = "byok-database"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
+  "byok-auth",
   "alembic>=1.14",
   "asyncpg>=0.30",
   "byok-config",
@@ -15,6 +16,7 @@ dependencies = [
 ]
 
 [tool.uv.sources]
+byok-auth = { workspace = true }
 byok-config = { workspace = true }
 byok-contracts = { workspace = true }
 

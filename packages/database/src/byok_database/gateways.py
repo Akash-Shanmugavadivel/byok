@@ -28,6 +28,7 @@ class Gateway(Base):
     __tablename__ = "gateways"
     __table_args__ = (
         UniqueConstraint("slug", name="uq_gateways_slug"),
+        UniqueConstraint("id", "organization_id", name="uq_gateways_id_organization"),
         CheckConstraint("length(trim(name)) BETWEEN 1 AND 100", name="ck_gateways_name"),
         CheckConstraint(
             "length(slug) BETWEEN 1 AND 63 AND slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'",

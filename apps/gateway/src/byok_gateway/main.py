@@ -10,6 +10,8 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
 
+from byok_gateway.key_auth import router as key_router
+
 SERVICE_NAME = "gateway"
 VERSION = "0.1.0"
 ReadinessCheck = Callable[[FastAPI], Awaitable[dict[str, HealthStatus]]]
@@ -47,6 +49,7 @@ def create_app(
 
     app = FastAPI(title="BYOK Gateway", version=VERSION, lifespan=lifespan)
     configure_telemetry(app, SERVICE_NAME, settings.otel_exporter_otlp_endpoint)
+    app.include_router(key_router)
 
     @app.get("/health/live", response_model=HealthResponse, tags=["health"])
     async def liveness() -> HealthResponse:

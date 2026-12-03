@@ -139,6 +139,10 @@ DELETE /api/gateways/:id
 
 **Goal:** Securely authenticate clients calling a particular gateway.
 
+**Progress:** Backend and minimal dashboard implemented on `feature/f04-gateway-api-keys`.
+See [F04 handoff](docs/features/F04.md). Authentication can be checked without a provider call;
+chat inference and model registration remain later features.
+
 ### Backend
 
 - Cryptographically random keys using the format `byok_live_<secret>`.

@@ -12,7 +12,7 @@ from byok_database import Base, Gateway, GatewayStatus, Organization
 from byok_database.gateway_creation import SlugUnavailableError, create_gateway_with_slug
 from sqlalchemy import inspect, select, text
 from sqlalchemy.engine import Connection
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from test_identity_api import database_session as database_session
 
@@ -118,6 +118,14 @@ async def test_gateway_migration_roundtrip(database_session: AsyncSession) -> No
         config.attributes["connection"] = connection
         command.upgrade(config, "head")
         assert "gateways" in inspect(connection).get_table_names()
+        # Even zero-row statements must be blocked by the append-only audit trigger.
+        for statement in (
+            "UPDATE gateway_key_events SET action = 'tampered'",
+            "DELETE FROM gateway_key_events",
+            "TRUNCATE gateway_key_events",
+        ):
+            with pytest.raises(DBAPIError), connection.begin_nested():
+                connection.execute(text(statement))
         command.downgrade(config, "20261201_0002")
         assert "gateways" not in inspect(connection).get_table_names()
         assert "organizations" in inspect(connection).get_table_names()

@@ -18,6 +18,8 @@ from redis.exceptions import RedisError
 from byok_control_api.gateway_service import GatewayArchivedError, GatewayNotFoundError
 from byok_control_api.gateways import router as gateway_router
 from byok_control_api.identity import router as identity_router
+from byok_control_api.key_service import KeyNotFoundError, KeyStateError
+from byok_control_api.keys import router as key_router
 from byok_control_api.organizations import router as organization_router
 from byok_control_api.session_auth import router as session_router
 from byok_control_api.session_auth import validate_mutation
@@ -65,9 +67,14 @@ def create_app(
     app.include_router(session_router)
     app.include_router(organization_router)
     app.include_router(gateway_router)
+    app.include_router(key_router)
 
     async def gateway_error_handler(request: Request, exc: Exception) -> JSONResponse:
-        if isinstance(exc, GatewayNotFoundError):
+        if isinstance(exc, KeyNotFoundError):
+            status, code, detail = 404, "gateway_key_not_found", "Gateway key not found"
+        elif isinstance(exc, KeyStateError):
+            status, code, detail = 409, "gateway_key_state", str(exc)
+        elif isinstance(exc, GatewayNotFoundError):
             status, code, detail = 404, "gateway_not_found", "Gateway not found"
         elif isinstance(exc, GatewayArchivedError):
             status, code, detail = 409, "gateway_archived", "Archived gateways cannot be modified"
@@ -79,7 +86,13 @@ def create_app(
             headers={"Cache-Control": "no-store"},
         )
 
-    for exception in (GatewayNotFoundError, GatewayArchivedError, SlugUnavailableError):
+    for exception in (
+        GatewayNotFoundError,
+        GatewayArchivedError,
+        SlugUnavailableError,
+        KeyNotFoundError,
+        KeyStateError,
+    ):
         app.add_exception_handler(exception, gateway_error_handler)
 
     @app.middleware("http")

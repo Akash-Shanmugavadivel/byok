@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import GatewayKeys from "./gateway-keys";
 
 type Role = "owner" | "admin" | "viewer";
 type Identity = { user: { id: string; email: string; display_name: string }; csrf_token: string };
@@ -155,6 +156,7 @@ export default function AuthConsole() {
             await reload(); setNotice("Organization saved.");
           }); }}><fieldset disabled={busy || selected.role === "viewer"}><label>Name<input key={selected.id + selected.name} name="organization_name" defaultValue={selected.name} required maxLength={100} /></label><button className="primary" type="submit">Save changes</button></fieldset></form>
         </section>
+        <GatewayKeys key={selected.id} organizationId={selected.id} csrfToken={identity.csrf_token} role={selected.role} onBusyChange={setBusy} />
         <section className="panel"><div className="section-heading"><h2>Members</h2><span className="badge">{loading ? "Loading" : members.length + " members"}</span></div><p className="muted">Owners manage roles. Admins remove viewers. The last owner is protected.</p>
           <div className="table-wrap"><table><thead><tr><th>Member</th><th>Role</th><th>Actions</th></tr></thead><tbody>
             {members.map((member) => <tr key={member.user_id}><td><strong>{member.display_name}{member.user_id === identity.user.id ? " (you)" : ""}</strong><span className="member-email">{member.email}</span></td><td><select aria-label={"Role for " + member.display_name} value={member.role} disabled={busy || selected.role !== "owner"} onChange={(event) => { void changeMember(member, event.target.value as Role); }}><option value="owner">Owner</option><option value="admin">Admin</option><option value="viewer">Viewer</option></select></td><td><button className="danger-text" disabled={busy || !(selected.role === "owner" || (selected.role === "admin" && member.role === "viewer"))} onClick={() => { void changeMember(member, null); }}>Remove</button></td></tr>)}

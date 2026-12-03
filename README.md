@@ -518,3 +518,15 @@ commands, test coverage, API behavior, and remaining dashboard/inference work. T
 regression file checks archived global slug reservations, removed-member sessions, and bounded
 slug retry exhaustion. No frontend changes or additional migrations are required for this step.
 
+## F04: gateway API keys
+
+Gateway API-key creation, metadata listing, rotation/overlap, revocation, scope checks, expiry,
+last-used tracking, append-only audit events, and the minimal management dashboard are implemented.
+See [F04 setup and handoff](docs/features/F04.md) for migration `20261203_0004`, endpoints,
+one-time secret handling, authentication examples, and tests.
+
+The dashboard has a **Gateway API keys** panel under the selected organization. Create/select
+a gateway, issue a key, save the one-time secret, then rotate/revoke using the confirmation controls.
+The gateway service provides `/g/{slug}/v1/auth/check` and a scope-protected empty `/models` list
+for verification. These do not perform paid provider requests or chat inference.
+

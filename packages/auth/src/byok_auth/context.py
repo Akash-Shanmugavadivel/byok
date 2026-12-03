@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict
 class AuthContext(BaseModel):
     """Identity passed to application services after authentication.
 
-    F01 defines the boundary only. Key generation and validation belong to F04.
+    Sessions and gateway API keys resolve to an identity before application operations.
     """
 
     model_config = ConfigDict(frozen=True)

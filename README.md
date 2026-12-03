@@ -410,3 +410,46 @@ No URL is stored in the database, and this subtask requires no migration.
 Learning point: database data identifies the gateway, while deployment configuration tells
 clients where it is reachable. Keeping them separate avoids storing environment-specific URLs.
 
+## F03.5–F03.6: tenant repository and lifecycle service
+
+`GatewayRepository(session, organization_id=...)` implements create, get, list, update, and
+archive. Every resource read/update/archive includes the organization ID in its SQL predicate.
+The request cannot change a gateway's ID or organization through the update contract.
+Membership/role authorization is F03.7; there are no public gateway HTTP routes yet.
+
+`GatewayService(session, organization_id=...)` exposes these operations for a trusted tenant
+context. The caller owns commit/rollback and must authorize that context before using it.
+Creation starts active. `GatewayUpdate(status="disabled")` disables a gateway, and
+`GatewayUpdate(status="active")` re-enables it. These are configuration state changes; inference
+enforcement comes with the later inference routes.
+
+- Renaming leaves both the UUID and slug unchanged.
+- Explicit slug updates validate the requested value and fail with `SlugUnavailableError`
+  if occupied globally. Successful slug changes release the old slug; callers must update
+  their client URLs. Archived gateways keep their current slug reserved.
+- Nested settings replace that settings object with validated values/defaults. Other fields
+  stay unchanged. For example, changing privacy retention alone resets `log_content` to false.
+- Archive retains the row. Repeating archive returns the existing record without touching its
+  timestamp. Archived records remain readable but reject all updates with `GatewayArchivedError`.
+- Unknown IDs and IDs belonging to another organization both raise `GatewayNotFoundError`.
+- Lists default to excluding archived records. Use `include_archived=True` for all states or
+  `status=GatewayStatus.ARCHIVED` for archived records only. Pagination uses `limit` (1–100) and
+  non-negative `offset`, ordered by creation timestamp and UUID descending.
+
+Mutations lock the gateway row before checking its state. A competing update waits for archive
+to commit, re-reads the row, and rejects the archived state. Explicit slug updates use a database
+savepoint so uniqueness conflicts roll back just that attempted update, not the surrounding
+transaction. Neither the repository nor service commits on behalf of its caller.
+
+Focused tests are in `apps/control_api/tests/test_gateway_lifecycle.py`: tenant isolation,
+rollback ownership, lifecycle transitions, nested settings, slug conflict recovery, pagination,
+and archive/update concurrency. Run with `BYOK_TEST_POSTGRES_DSN` set:
+
+```powershell
+uv run pytest apps/control_api/tests/test_gateway_lifecycle.py
+```
+
+Learning point: the repository decides **which rows** a query can touch; the lifecycle service
+decides **which state changes** are allowed. The upcoming authorization layer decides **who**
+may perform those operations.
+

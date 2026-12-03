@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: byok
+          POSTGRES_USER: byok
+          POSTGRES_PASSWORD: byok
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U byok -d byok"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      BYOK_TEST_POSTGRES_DSN: postgresql+asyncpg://byok:byok@localhost:5432/byok
+      BYOK_TEST_REDIS_URL: redis://localhost:6379/0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install uv
+        run: pip install uv==0.13.8
+      - name: Sync workspace
+        run: uv sync --all-packages --all-groups --frozen
+      - run: uv run ruff format --check .
+      - run: uv run ruff check .
+      - run: uv run mypy apps packages
+      - run: uv run pytest
+
+  migrations:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: byok
+          POSTGRES_USER: byok
+          POSTGRES_PASSWORD: byok
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U byok -d byok"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install uv==0.13.8
+      - run: uv sync --all-packages --frozen
+      - name: Apply and roll back migrations
+        env:
+          BYOK_POSTGRES_DSN: postgresql+asyncpg://byok:byok@localhost:5432/byok
+        run: |
+          uv run alembic -c packages/database/alembic.ini upgrade head
+          uv run alembic -c packages/database/alembic.ini downgrade base
+          uv run alembic -c packages/database/alembic.ini upgrade head
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint:dashboard
+      - run: pnpm typecheck:dashboard
+      - run: pnpm build:dashboard
+
+  containers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config --quiet
+      - run: docker build -f apps/gateway/Dockerfile -t byok-gateway:test .
+      - run: docker build -f apps/control_api/Dockerfile -t byok-control-api:test .
+      - run: docker build -f apps/dashboard/Dockerfile -t byok-dashboard:test .

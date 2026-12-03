@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f7f8fb;
+  --foreground: #14171f;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+}
+.shell { max-width: 1120px; margin: 0 auto; padding: 28px 24px; }
+.topbar, .brand, .account, .actions, .section-heading { display: flex; align-items: center; gap: 12px; }
+.topbar, .account, .section-heading { justify-content: space-between; }
+.brand-icon { display: grid; place-items: center; background: #4338ca; color: white; width: 36px; height: 36px; border-radius: 10px; font-weight: bold; }
+.muted, .member-email { color: #58657a; }
+.intro { margin: 48px 0 28px; }
+h1 { font-size: clamp(1.8rem, 4vw, 2.6rem); letter-spacing: -.04em; margin: 8px 0 12px; font-weight: 700; }
+h2 { font-size: 1.15rem; font-weight: 650; margin: 0 0 14px; }
+p { line-height: 1.6; margin: 8px 0; }
+.eyebrow { color: #6366a3; font-size: .75rem; letter-spacing: .12em; font-weight: 700; }
+.panel { min-width: 0; background: white; border: 1px solid #dfe4ed; border-radius: 14px; padding: 24px; }
+.auth-panel { max-width: 450px; margin: 0 auto; }
+.tabs { display: flex; gap: 8px; margin-bottom: 26px; }
+.tabs button { flex: 1; }
+.tabs button[aria-pressed="true"] { color: #4338ca; background: #eef2ff; border-color: #c7d2fe; }
+.workspace { display: grid; grid-template-columns: 270px minmax(0,1fr); gap: 20px; margin-top: 20px; }
+.sidebar { align-self: start; }
+.content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
+label { display: grid; gap: 8px; font-size: .9rem; font-weight: 600; margin: 18px 0; }
+input, select { border: 1px solid #c7cfdb; border-radius: 8px; padding: 10px 12px; font: inherit; background: white; color: #202a3b; width: 100%; min-width: 0; }
+button { border: 1px solid #c7cfdb; border-radius: 8px; padding: 9px 14px; background: white; cursor: pointer; font: inherit; font-size: .9rem; }
+button:hover:not(:disabled) { background: #f1f4f9; }
+.primary { background: #4338ca; border-color: #4338ca; color: white; }
+.primary:hover:not(:disabled) { background: #3730a3; }
+button:disabled, fieldset:disabled input { opacity: .55; cursor: not-allowed; }
+select:disabled { opacity: .7; cursor: not-allowed; }
+input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid #a5b4fc; outline-offset: 2px; }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.hint { font-size: .8rem; color: #68758a; }
+.mono { font-family: monospace; overflow-wrap: anywhere; }
+.badge { background: #eef2ff; color: #4338ca; padding: 5px 9px; border-radius: 6px; font-size: .8rem; }
+.role-note { border-top: 1px solid #e2e8f0; padding-top: 20px; margin-top: 24px; font-size: .9rem; color: #58657a; }
+.table-wrap { overflow-x: auto; margin: 20px 0; }
+table { width: 100%; text-align: left; border-collapse: collapse; font-size: .9rem; }
+th { font-size: .8rem; color: #68758a; padding: 10px 8px; font-weight: 500; }
+td { padding: 14px 8px; border-top: 1px solid #e5eaf1; }
+.member-email { display: block; font-size: .8rem; margin-top: 4px; }
+td select { min-width: 105px; }
+.danger-text { color: #b42338; }
+.danger-zone { border-color: #f0ccd3; }
+.message { padding: 14px 18px; border-radius: 10px; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.message button { border: 0; background: transparent; padding: 0 6px; font-size: 1.4rem; }
+.error { background: #fff1f2; color: #a51e37; border: 1px solid #fecdd3; }
+.success { background: #ecfdf5; color: #146b4b; border: 1px solid #b8ead5; }
+footer { color: #68758a; font-size: .8rem; padding-top: 32px; }
+footer a { color: #4338ca; text-decoration: underline; }
+@media (max-width: 700px) { .shell { padding: 20px 14px; } .workspace { grid-template-columns: 1fr; } .topbar > .badge { display: none; } .account { align-items: flex-start; flex-direction: column; } .panel { padding: 20px; } .intro { margin-top: 32px; } }
+

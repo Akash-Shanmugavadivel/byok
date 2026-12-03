@@ -312,3 +312,68 @@ use HTTPS and the production session settings described above.
 Learning point: `credentials: "include"` sends the HttpOnly cookie without JavaScript reading
 it. The CSRF token stays in React memory and is recovered from `/me` after a page refresh.
 
+## F03.1–F03.3: gateway foundation
+
+Implemented on `feature/f03-gateway-lifecycle` (based on the completed F02 branch).
+This slice adds the database model, API contracts, and atomic slug-claim helper.
+Gateway HTTP routes, inference URL construction, lifecycle permissions, and dashboard controls
+are subsequent F03 subtasks; no gateway inference endpoint is served by this slice.
+
+Apply migration `20261203_0003` with:
+
+```powershell
+uv run alembic -c packages/database/alembic.ini upgrade head
+uv run alembic -c packages/database/alembic.ini check
+```
+
+The `gateways` table belongs to an organization and stores a UUID, display name, globally unique
+slug, status, settings, and timestamps. Allowed states are `active`, `disabled`, and `archived`.
+Database constraints enforce valid names, slug format, statuses, timeout bounds, and ownership.
+An organization deletion cascades its gateway rows. Archiving a gateway will retain its row
+and therefore its slug reservation. ORM updates refresh `updated_at`; direct SQL writers must
+set that timestamp themselves. UUID/organization ownership cannot be changed through the contracts.
+
+| Setting | Default | Accepted values |
+|---|---|---|
+| `timeout_ms` | `30000` | Integer, 1000–120000 |
+| `routing.strategy` | `priority` | `priority` (other strategies arrive later) |
+| `logging.enabled` | `true` | Boolean |
+| `privacy.log_content` | `false` | Boolean |
+| `privacy.retention_days` | `7` | Integer, 1–365 |
+
+These settings are persisted configuration; execution, logging, and retention enforcement
+are implemented by later gateway/observability features.
+
+Contracts live in `byok_contracts.gateways`: `GatewayCreate`, `GatewayUpdate`, `GatewayDetail`,
+and `GatewayList`. Names are trimmed and limited to 100 characters. Create starts active;
+update accepts active/disabled, with archiving reserved for the future DELETE endpoint.
+Unknown fields, explicit null updates, empty patches, and attempts to change identity fields
+are rejected. Nested settings provided in an update replace that settings object (omitted
+nested fields take their documented defaults). Omitted top-level fields remain unchanged.
+An explicit `slug` field represents a deliberate URL change; a name-only patch omits it.
+The detail contract gains its inference URL in F03.4.
+
+Slug rules:
+
+- 1–63 lowercase ASCII letters/digits, with single hyphens between segments.
+- `Production Support` becomes `production-support`; `Café & Help` becomes `cafe-help`.
+- Names without ASCII characters fall back to `workspace`.
+- Reserved slugs: `api`, `admin`, `auth`, `docs`, `health`, `metrics`, `v1`, `gateway`, `gateways`.
+  Generated names add `-gateway` for reserved words; explicit reserved slugs are rejected.
+- Automatic collisions retry with a random ten-hex-character suffix (up to ten attempts).
+  A conflicting explicit slug raises `SlugUnavailableError` without silently changing the request.
+
+`create_gateway_with_slug(session, organization_id=..., payload=GatewayCreate(...))` uses
+PostgreSQL `INSERT ... ON CONFLICT` against the global slug constraint, not a preflight lookup.
+It does not commit or perform authorization: the later lifecycle service must validate tenant
+permissions and own the transaction. Slug collisions do not abort the surrounding transaction;
+unrelated database errors propagate. This helper only implements creation, not tenant CRUD.
+
+Tests cover schema validation, normalization, reserved names, defaults, database constraints,
+cross-organization collisions, archived slug reservations, simultaneous creation, and migration
+upgrade/downgrade/upgrade in an isolated test schema. Run the backend checks above with both
+test connection environment variables set.
+
+Learning point: a uniqueness lookup can succeed in two concurrent requests. A database unique
+constraint decides who actually owns the slug; the losing request safely chooses another.
+

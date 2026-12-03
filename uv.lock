@@ -343,6 +343,7 @@ dependencies = [
     { name = "alembic" },
     { name = "asyncpg" },
     { name = "byok-config" },
+    { name = "byok-contracts" },
     { name = "sqlalchemy", extra = ["asyncio"] },
 ]
 
@@ -351,6 +352,7 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.14" },
     { name = "asyncpg", specifier = ">=0.30" },
     { name = "byok-config", editable = "packages/config" },
+    { name = "byok-contracts", editable = "packages/contracts" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.36" },
 ]
 
